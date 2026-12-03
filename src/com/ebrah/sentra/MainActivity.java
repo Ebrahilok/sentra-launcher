@@ -476,8 +476,8 @@ public class MainActivity extends Activity {
         card.setClipToOutline(true);
         map = new MapTileView(this);
         card.addView(map, match());
-        // Google Maps never opens on this head unit, so the map opens Waze
-        map.setOnClickListener(v -> launch(cmp("com.waze", "com.waze.FreeMapAppActivity")));
+        // navigation runs on the phone (Android Auto); the head unit has no internet for Waze/Maps
+        map.setOnClickListener(v -> launch(cmp("com.zjinnova.zlink", "com.zjinnova.android.zlink.features.launcher.AutoActivity")));
 
         // top label
         TextView label = text("UBICACIÓN", 12, t.text, "sans-serif-medium");
@@ -519,29 +519,8 @@ public class MainActivity extends Activity {
         mapArea.setEllipsize(TextUtils.TruncateAt.END);
         panel.addView(mapStreet);
         panel.addView(mapArea);
-        // quick Waze destinations (from car.properties, kept out of git)
-        LinearLayout dest = new LinearLayout(this);
-        dest.setPadding(0, px(10), 0, 0);
-        dest.addView(pill("⌂  " + CarConfig.HOME_LABEL, v -> wazeTo(CarConfig.HOME_QUERY)),
-                new LinearLayout.LayoutParams(0, px(46), 1f));
-        dest.addView(new View(this), new LinearLayout.LayoutParams(px(10), 1));
-        dest.addView(pill("🎓  " + CarConfig.SCHOOL_LABEL, v -> wazeTo(CarConfig.SCHOOL_QUERY)),
-                new LinearLayout.LayoutParams(0, px(46), 1f));
-        panel.addView(dest);
         card.addView(panel, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
         return card;
-    }
-
-    /** Starts Waze navigation straight to an address or place name. */
-    private void wazeTo(String query) {
-        try {
-            Intent i = new Intent(Intent.ACTION_VIEW,
-                    Uri.parse("waze://?q=" + Uri.encode(query) + "&navigate=yes"))
-                    .setPackage("com.waze").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            startActivity(i);
-        } catch (ActivityNotFoundException e) {
-            Toast.makeText(this, "Waze no está instalado", Toast.LENGTH_SHORT).show();
-        }
     }
 
     private void pushLocationToMap() {
@@ -958,11 +937,10 @@ public class MainActivity extends Activity {
     private View buildDock() {
         LinearLayout dock = new LinearLayout(this);
         dock.setOrientation(LinearLayout.HORIZONTAL);
-        addTile(dock, Glyph.WAZE, "Waze", cmp("com.waze", "com.waze.FreeMapAppActivity"));
-        addTile(dock, Glyph.CARPLAY, "CarPlay", cmp("com.zjinnova.zlink",
-                "com.zjinnova.android.zlink.features.launcher.CarPlayActivity"));
         addTile(dock, Glyph.AUTO, "Android Auto", cmp("com.zjinnova.zlink",
                 "com.zjinnova.android.zlink.features.launcher.AutoActivity"));
+        addTile(dock, Glyph.CARPLAY, "CarPlay", cmp("com.zjinnova.zlink",
+                "com.zjinnova.android.zlink.features.launcher.CarPlayActivity"));
         addTile(dock, Glyph.PHONE, "Teléfono", BT_APP);
         View radio = tile(Glyph.RADIO, "Radio");
         radio.setOnClickListener(v -> showSheet("radio"));

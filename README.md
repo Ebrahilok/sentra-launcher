@@ -8,7 +8,7 @@ Reemplaza la pantalla de fábrica del estéreo por una más limpia, legible bajo
 - **Tema día y noche** que cambian solos (día de 7:00 a 19:00) o se fijan con el botón ◐.
   Día: perla y dorado, con máximo contraste para leerse bajo el sol. Noche: grafito y dorado.
 - **Velocímetro por GPS** con brújula.
-- **Mapa de Culiacán sin internet** (tiles de Esri descargados con `tools/fetch_tiles.py`). Tocarlo abre Waze.
+- **Mapa de Culiacán sin internet** (tiles de Esri descargados con `tools/fetch_tiles.py`). Tocarlo abre Android Auto.
 - **Rendimiento km/l por tanque**: un servicio cuenta los kilómetros por GPS y, al cargar gasolina, se anotan los litros.
 - **Reproductor** que muestra lo que suena: música del teléfono por Bluetooth, radio FM o memoria USB.
 - **Mini widgets propios** para Bluetooth, Radio FM y USB, en lugar de las apps de fábrica del estéreo.

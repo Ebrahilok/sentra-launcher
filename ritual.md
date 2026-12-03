@@ -29,10 +29,11 @@
 2. Toda decisión o descubrimiento del estéreo (un broadcast, un paquete, un comportamiento raro) se anota en `docs/especificaciones.md`.
 3. Nunca usar Write para agregar al final de un archivo: se edita la parte exacta. Las notas de cierre solo se agregan, nunca se borran.
 4. Español claro y directo en documentos y en la interfaz.
-5. **Nunca subir secretos ni datos personales:** `*.keystore`, `car.properties` (placa, direcciones), capturas con la ubicación.
+5. **Nunca subir secretos ni datos personales:** `*.keystore`, placa, direcciones, capturas con la ubicación.
 6. Los contratos con las apps del estéreo (§5 de especificaciones) no se cambian a ciegas: se prueba en el carro y se anota el resultado.
 7. **No mandar a la radio `xy.android.fm_scan_next` ni `xy.android.key.scan`**: borran las estaciones guardadas.
 8. No usar negro puro de fondo: la pantalla se tiene que leer con sol directo.
+9. El estéreo **nunca tiene internet**: todo tiene que funcionar sin conexión. La navegación es cosa de Android Auto.
 
 ## Antes de empezar
 
