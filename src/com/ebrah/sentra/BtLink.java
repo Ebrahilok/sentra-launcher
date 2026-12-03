@@ -25,6 +25,7 @@ final class BtLink {
     private static final String SVC = "com.blink.chqbt.IGocsdkService";
     private static final String CB = "com.blink.chqbt.IGocsdkCallback";
     private static final int TX_REGISTER = 2, TX_UNREGISTER = 3, TX_GET_MUSIC_INFO = 58;
+    static final int TX_PLAY_PAUSE = 43, TX_NEXT = 46, TX_PREVIOUS = 45;
     private static final int CB_MUSIC_PLAYING = 15, CB_MUSIC_STOPPED = 16, CB_MUSIC_INFO = 41;
 
     interface Listener { void onInfo(String title, String artist, String album, int totalMs); }
@@ -99,6 +100,9 @@ final class BtLink {
 
     /** Asks the phone for title / artist / length; the answer arrives in onInfo. */
     void requestInfo() { call(TX_GET_MUSIC_INFO, false); }
+
+    /** Music command straight to the module (TX_NEXT, TX_PREVIOUS, TX_PLAY_PAUSE). */
+    void music(int tx) { call(tx, false); }
 
     private void call(int code, boolean withCallback) {
         IBinder s = service;

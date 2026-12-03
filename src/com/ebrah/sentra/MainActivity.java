@@ -89,6 +89,7 @@ public class MainActivity extends Activity {
     private BarView sScale;
     private android.content.BroadcastReceiver btReceiver;
     private BtLink btLink;
+    private android.content.BroadcastReceiver wheelReceiver;
     private int btAsk; // ticks until the next song-info request
     private enum Src { NONE, SESSION, BT, RADIO }
     private Src src = Src.NONE;
@@ -127,11 +128,36 @@ public class MainActivity extends Activity {
             onAudioChanged();
         });
         btLink.start();
+
+        // Steering-wheel keys arrive as xy.android.nextmedia / previousmedia / playpause. The BT app ignores them
+        // while it lacks audio focus (blinkService.hasAudioFocus), even though the phone is audible. If it has
+        // not sent the command itself within 400 ms (seen in the log as "Tx=======M?"), send it directly.
+        wheelReceiver = new android.content.BroadcastReceiver() {
+            @Override public void onReceive(android.content.Context c, Intent i) {
+                if (CarAudio.btTitle == null || CarAudio.radioOn) return;
+                String a = i.getAction();
+                int tx = "xy.android.nextmedia".equals(a) ? BtLink.TX_NEXT
+                        : "xy.android.previousmedia".equals(a) ? BtLink.TX_PREVIOUS : BtLink.TX_PLAY_PAUSE;
+                long at = SystemClock.elapsedRealtime();
+                ui.postDelayed(() -> {
+                    if (CarAudio.btTxAt < at) {
+                        android.util.Log.i("SentraBT", "wheel " + a + " -> direct");
+                        btLink.music(tx);
+                        btAsk = 2; // refresh the title soon
+                    }
+                }, 400);
+            }
+        };
+        android.content.IntentFilter wf = new android.content.IntentFilter("xy.android.nextmedia");
+        wf.addAction("xy.android.previousmedia");
+        wf.addAction("xy.android.playpause");
+        registerReceiver(wheelReceiver, wf);
     }
 
     @Override
     protected void onDestroy() {
         try { unregisterReceiver(btReceiver); } catch (Exception ignored) { }
+        try { unregisterReceiver(wheelReceiver); } catch (Exception ignored) { }
         btLink.stop();
         super.onDestroy();
     }
@@ -201,8 +227,9 @@ public class MainActivity extends Activity {
             updateClock();
             updateProgress();
             updateFuel();
-            // the module only answers song info when asked: ask every ~3 s while the phone plays
-            if (CarAudio.btPlaying && --btAsk <= 0) { btAsk = 6; btLink.requestInfo(); }
+            // the module only answers song info when asked: ask every ~3 s (also after a launcher restart,
+            // when play_status has not been repeated yet)
+            if (!CarAudio.radioOn && --btAsk <= 0) { btAsk = 6; btLink.requestInfo(); }
             boolean fix = SystemClock.elapsedRealtime() - lastFixAt < 5000;
             gauge.setSpeed(fix ? lastSpeed : 0, fix, lastHeading);
             compass.setBearing(lastBearing, fix && bearingValid);

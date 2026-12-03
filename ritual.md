@@ -86,3 +86,7 @@ Si se puede manejar sin mirar la pantalla más de un segundo, está bien hecho.
 ### 2026-12-03 (noche)
 - **Hecho hoy:** el launcher se enlaza a `blinkService` (`BtLink.java`) y pide `getMusicInfo` cada 3 s: ya llegan título, artista, álbum y duración total; barra de progreso con tiempo contado por el launcher.
 - **Siguiente acción:** controles del volante con música del teléfono por Bluetooth (ver TODO).
+
+### 2026-12-03 (cierre)
+- **Hecho hoy:** controles del volante funcionan con el teléfono por Bluetooth (el launcher manda el comando directo a `blinkService` si la app de BT lo ignora).
+- **Siguiente acción:** `build.ps1 -Install` y comprobar que la tarjeta muestra la canción del teléfono por Bluetooth.

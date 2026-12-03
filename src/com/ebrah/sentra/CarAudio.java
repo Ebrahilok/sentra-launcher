@@ -43,7 +43,9 @@ public final class CarAudio {
 
     /** BT counts as the active source if it reported something in the last 30 minutes and is playing. */
     public static boolean btActive() {
-        return btPlaying && SystemClock.elapsedRealtime() - btAt < 30 * 60_000L;
+        // playing, or the module answered a song-info request in the last 10 s (phone connected, maybe paused)
+        if (btPlaying) return SystemClock.elapsedRealtime() - btAt < 30 * 60_000L;
+        return !radioOn && btTitle != null && SystemClock.elapsedRealtime() - btInfoAt < 10_000L;
     }
 
     // The module sends no position, so elapsed time is counted here from the song change.
@@ -60,12 +62,18 @@ public final class CarAudio {
         btPlaying = p;
     }
 
+    /** When blinkService last sent a music command itself (from the log, see watchRadio). */
+    public static volatile long btTxAt;
+
     /** Song length in ms reported by getMusicInfo (0 = unknown). */
     public static int btTotalMs;
 
     /** New song data, from the music_info broadcast or from BtLink.onInfo (totalMs < 0 = not given). */
+    public static volatile long btInfoAt;
+
     public static void btSetInfo(Context ctx, String title, String artist, String album, int totalMs) {
         if (title == null || title.isEmpty()) return;
+        btInfoAt = SystemClock.elapsedRealtime();
         btAt = SystemClock.elapsedRealtime();
         if (!title.equals(btTitle)) {
             btSongStart = btAt; btPausedTotal = 0; btPausedAt = btPlaying ? 0 : btAt;
@@ -77,7 +85,6 @@ public final class CarAudio {
         if (totalMs > 0) btTotalMs = totalMs;
         ctx.getSharedPreferences("bt", Context.MODE_PRIVATE).edit()
                 .putString("title", btTitle).putString("artist", btArtist).putString("album", btAlbum).apply();
-        radioOn = false;
     }
 
     public static BroadcastReceiver registerBt(Context c, Runnable onChange) {
@@ -159,7 +166,7 @@ public final class CarAudio {
             // last known frequency from the log history, then follow new lines
             for (String[] cmd : new String[][]{
                     {"logcat", "-d", "-v", "raw", "McuRadio:D", "ExtRadio:I", "*:S"},
-                    {"logcat", "-v", "raw", "-T", "1", "McuRadio:D", "ExtRadio:I", "*:S"}}) {
+                    {"logcat", "-v", "raw", "-T", "1", "McuRadio:D", "ExtRadio:I", "blinkService:D", "*:S"}}) {
                 try {
                     Process proc = Runtime.getRuntime().exec(cmd);
                     BufferedReader in = new BufferedReader(new InputStreamReader(proc.getInputStream()));
@@ -167,6 +174,8 @@ public final class CarAudio {
                     int n = 0;
                     while ((line = in.readLine()) != null) {
                         n++;
+                        // blinkService writing a music command to the module (MA play/pause, MD next, ME prev)
+                        if (line.startsWith("Tx=======M")) btTxAt = SystemClock.elapsedRealtime();
                         Matcher m = p.matcher(line);
                         if (m.find()) {
                             int f = Integer.parseInt(m.group(1));
