@@ -1,0 +1,79 @@
+# Ritual — Sentra Launcher
+
+> Abriste este archivo. Bien: ese ya es el primer paso.
+
+## Flujo de trabajo (leer primero en cada sesión)
+
+- **Proyecto:** launcher propio para el estéreo Android del Nissan Sentra 2015.
+- **Repo:** `github.com/Ebrahilok/sentra-launcher`
+- **Fuente de verdad:** [`docs/especificaciones.md`](docs/especificaciones.md). Lo que no esté ahí no está decidido.
+
+| Parte | Dónde | Cómo se prueba |
+|---|---|---|
+| Launcher (pantalla, temas, reproductor) | `src/com/ebrah/sentra/` | `build.ps1 -Install` y mirarlo en el estéreo (captura: `adb exec-out screencap -p > captura.png`) |
+| Control del Bluetooth y la radio | `CarAudio.java` | Poner música en el teléfono / encender la radio y revisar `adb logcat -s SentraBT blinkService McuRadio` |
+| km/l | `TripService.java` | Manejar con el GPS conectado; ver `SharedPreferences("trip")` |
+| Mapa sin internet | `MapTileView.java`, `tools/fetch_tiles.py` | Apagar el internet del estéreo y mover el mapa |
+| Compilación en GitHub | `.github/workflows/apk.yml` | Que el push genere un Release con el APK |
+
+**Compilar y subir al estéreo:**
+
+1. Menú 701 del estéreo → Configuraciones USB → modo **dispositivo**.
+2. `powershell -ExecutionPolicy Bypass -File build.ps1 -Install`
+3. Después de cada instalación: `adb shell pm grant com.ebrah.sentra android.permission.READ_LOGS`
+4. Al terminar: menú 701 → regresar a **Host** (si no, no leen las memorias USB ni CarPlay).
+
+## Reglas obligatorias
+
+1. Leer este archivo al empezar cada sesión.
+2. Toda decisión o descubrimiento del estéreo (un broadcast, un paquete, un comportamiento raro) se anota en `docs/especificaciones.md`.
+3. Nunca usar Write para agregar al final de un archivo: se edita la parte exacta. Las notas de cierre solo se agregan, nunca se borran.
+4. Español claro y directo en documentos y en la interfaz.
+5. **Nunca subir secretos ni datos personales:** `*.keystore`, `car.properties` (placa, direcciones), capturas con la ubicación.
+6. Los contratos con las apps del estéreo (§5 de especificaciones) no se cambian a ciegas: se prueba en el carro y se anota el resultado.
+7. **No mandar a la radio `xy.android.fm_scan_next` ni `xy.android.key.scan`**: borran las estaciones guardadas.
+8. No usar negro puro de fondo: la pantalla se tiene que leer con sol directo.
+
+## Antes de empezar
+
+1. Leer la sección de especificaciones de lo que vas a tocar.
+2. Abrir `TODO.md`.
+3. Leer la última nota de cierre y hacer **solo** su "Siguiente acción".
+
+## Antes de terminar
+
+1. Escribir la nota de cierre al final de este archivo:
+
+```
+### AAAA-MM-DD
+- **Hecho hoy:** …
+- **Siguiente acción:** …
+```
+
+2. Actualizar `TODO.md`.
+3. Subir:
+
+```sh
+git add .
+git commit -m "sesion: <resumen>"
+git push
+```
+
+4. Regresar el USB del estéreo a **Host**.
+
+## Cuando te atores
+
+- El estéreo no aparece en `adb devices`: revisar el menú 701 (modo dispositivo) y el cable.
+- Algo del estéreo no responde: buscar el nombre del broadcast en la app de sistema con `dexdump` (así se encontraron todos los de la §5).
+- La pantalla quedó rota: volver al launcher de fábrica con
+  `adb shell cmd package set-home-activity com.android.launcher/com.xyauto.common.activity.MainActivity`.
+
+## La única regla
+
+Si se puede manejar sin mirar la pantalla más de un segundo, está bien hecho.
+
+## Notas de cierre
+
+### 2026-12-03
+- **Hecho hoy:** launcher completo (temas día/noche, velocímetro, brújula, mapa de Culiacán sin internet, km/l, reproductor), widgets propios de Bluetooth, Radio FM y USB, botones de Waze a Casa y UAdeO, bloatware quitado. Se descubrió que el Bluetooth del teléfono queda mudo sin `xy.btmusic.request.focus`.
+- **Siguiente acción:** confirmar en el carro que el título y el tiempo de la canción del teléfono aparecen en la tarjeta, revisar los valores de `play_status` en `adb logcat -s SentraBT`, y poner la imagen del Sentra.

@@ -1,0 +1,110 @@
+# Especificaciones — Sentra Launcher
+
+Fuente de verdad del proyecto. Si el código y este documento no coinciden, se corrige uno de los dos y se anota.
+
+## 1. El estéreo
+
+| Dato | Valor |
+|---|---|
+| Carro | Nissan Sentra 2015 (generación B17), gris oscuro |
+| Estéreo | Android genérico de pantalla grande, software **xyauto / xygala** |
+| Procesador | Qualcomm "Bengal" (`ro.product.model = Bengal_for_arm64`) |
+| Android | 11 (API 30) |
+| Pantalla | 1280 × 720 en horizontal, 160 dpi (1 dp = 1 px), **60 Hz** (único modo del panel) |
+| Memoria | 4 GB |
+| Launcher de fábrica | `com.android.launcher/com.xyauto.common.activity.MainActivity` |
+| Interfaz CAN | Hiworld / Nissan configurada, pero aparece **desconectada**: no hay datos del carro (gasolina, puertas, etc.) |
+
+### 1.1 Conectar la laptop (adb)
+
+- Menú de fábrica **701 → Configuraciones USB**: modo **dispositivo** para adb. En modo dispositivo el puerto **no** lee memorias USB ni el dongle de CarPlay; al terminar se regresa a **Host**.
+- `adb` está en `%USERPROFILE%\platform-tools\adb.exe`.
+
+## 2. Pantalla principal
+
+Diseñada para 1280 × 720; todas las medidas pasan por `px()`, que escala si la pantalla es otra.
+
+```
+┌ km/l ─────────────────────────────── reloj · fecha · ◐ · ⚙ ┐
+│ ┌ velocidad + brújula ┐ ┌ mapa ──────┐ ┌ reproductor ──────┐ │
+│ │                     │ │            │ │ Bluetooth Radio USB│ │
+│ └─────────────────────┘ └────────────┘ └───────────────────┘ │
+│ [Waze] [CarPlay] [Android Auto] [Teléfono] [Radio] [USB] [Apps]│
+└──────────────────────────────────────────────────────────────┘
+```
+
+- **Temas** (`Theme.java`): día (perla `#F4F0E9`, texto `#14110D`, dorado `#946F2E`) y noche (grafito `#1C1C20`, texto `#F6F2EA`, dorado `#D4AF6A`). Automático: día de 7:00 a 19:00. El modo se guarda en `SharedPreferences("ui").mode` (0 automático, 1 día, 2 noche).
+- **Regla de diseño:** el fondo nunca es negro puro y el texto tiene contraste alto, porque la pantalla debe leerse con sol directo.
+- **Google Maps no abre** en este estéreo: el mapa y el dock usan **Waze**.
+
+## 3. Velocidad, brújula y mapa
+
+- Velocidad y rumbo salen del GPS (`LocationManager.GPS_PROVIDER`, cada 500 ms). Debajo de 1.5 km/h se muestra 0; el rumbo solo se actualiza arriba de 3 km/h.
+- Mapa (`MapTileView.java`): tiles **Esri Canvas** (`World_Light_Gray` de día, `World_Dark_Gray` de noche), capa base + capa de nombres.
+  - Caché en `/sdcard/Android/data/com.ebrah.sentra/files/tiles/<capa>_<z>_<x>_<y>.img`.
+  - Sin internet funciona con lo descargado por `tools/fetch_tiles.py`: Culiacán (lat 24.70–24.88, lon −107.50 – −107.30), zoom 11–15.
+  - Calle y colonia salen de `Geocoder`, que **necesita internet**; sin conexión dice "Culiacán".
+- CARTO (`basemaps.cartocdn.com`) **ya no sirve**: ahora pide clave y devuelve una imagen de aviso.
+
+## 4. Rendimiento km/l
+
+No hay dato de gasolina del carro (§1), así que se mide **por tanque**:
+
+1. `TripService` (servicio en primer plano) suma kilómetros por GPS aunque el launcher esté oculto. Ignora saltos de GPS (> 250 km/h), lecturas con precisión peor a 35 m y la deriva estando detenido.
+2. Al llenar el tanque se anotan los litros. La primera vez solo marca el inicio.
+3. En la siguiente llenada: `km/l = km recorridos / litros cargados` (sumando cargas parciales). Autonomía = `50 L × km/l − km recorridos` (tanque del Sentra: 50 L).
+
+Datos en `SharedPreferences("trip")`: `kmSinceFull`, `litersSinceFull`, `lastKml`, `hasBaseline`, `totalKm`, `totalL`.
+
+## 5. Audio: cómo se controla el estéreo
+
+Se averiguó revisando las apps de sistema con `dexdump` (`CHQbt.apk`, `GalaRadio.apk`). **Son contratos con apps que no controlamos**: si el fabricante actualiza el estéreo, pueden cambiar.
+
+### 5.1 Bluetooth del teléfono (`com.xygala.bluetooth`)
+
+El Bluetooth **no** usa la pila normal de Android (está apagada). Lo maneja un módulo aparte, "blink", a través de la app `com.xygala.bluetooth`.
+
+| Dirección | Broadcast | Datos |
+|---|---|---|
+| estéreo → launcher | `com.acloud.intent.music_info` | `music_name`, `music_artist`, `music_album` (String). Solo se manda **al cambiar de canción**. |
+| estéreo → launcher | `com.acloud.intent.play_status` | `play_status` (byte) |
+| launcher → estéreo | `xy.btmusic.request.focus` | La app de BT toma el audio y **quita el silencio** |
+| launcher → estéreo | `xy.android.bt.forceplay` / `forcepause` / `nextmedia` / `previousmedia` | Controles |
+
+Reglas aprendidas a la mala:
+- **Sin `xy.btmusic.request.focus` la música del teléfono llega pero queda muda** (`blink: sbc_process_decode mute(1)`) y el teléfono se pausa solo. El launcher de fábrica lo pedía sin que se viera; el nuestro lo pide al recibir `music_info` o `play_status`.
+- **Mandar `xy.android.bt.*` antes de que el servicio de BT esté listo hace crashear la app de Bluetooth** (`NullPointerException` en `blinkService`). Solo se mandan después de recibir una canción.
+- El módulo **no manda la portada** del disco; solo texto.
+
+### 5.2 Radio FM (`com.acloud.stub.extradio`)
+
+| Broadcast | Efecto |
+|---|---|
+| `xy.fmradio.forceplay` / `xy.android.forcepause` | Encender / pausar |
+| `xy.android.fmradio.frd` / `xy.android.fmradio.rev` | Estación guardada siguiente / anterior |
+| `xy.android.seek_next` / `xy.android.seek_prev` | Mover ±0.05 MHz |
+| `xy.android.fm_scan_next`, `xy.android.key.scan` | **No usar**: barren todo el dial y **reescriben las estaciones guardadas** |
+| `xy.setfm.freq` (extra `fm`) | No respondió en las pruebas |
+
+- El servicio `com.radio.service.RadioService` se puede iniciar directo, pero **el cambio de estación lo hace la pantalla de la radio** (`QtActivity`). Por eso, al encender, el launcher abre esa pantalla y regresa encima de ella en 0.9 s.
+- La frecuencia actual solo aparece en el registro del sistema (`McuRadio: radio_setfreq 100100`, en kHz). El launcher lo lee con `logcat`, lo que requiere `READ_LOGS` (se da con adb).
+
+### 5.3 Música USB
+
+`PlayerService` reproduce lo que indexa `MediaStore` (memoria USB) y publica una `MediaSession`, así que la tarjeta del reproductor lo muestra como cualquier app. Requiere `READ_EXTERNAL_STORAGE` y el USB en modo Host.
+
+### 5.4 Qué fuente muestra la tarjeta
+
+Prioridad: app con sesión reproduciendo → Bluetooth reproduciendo → radio encendida → sesión en pausa → nada.
+
+## 6. Apps de fábrica quitadas
+
+Quitadas solo para el usuario 0 (se recuperan con `adb shell cmd package install-existing <paquete>`):
+
+`com.txznet.aipal`, `com.txznet.smartadapter`, `com.txznet.txz`, `com.txznet.weather` (asistente de voz PODOFO, crasheaba en segundo plano), `com.ex.dabplayer.pad` (DAB+), `com.pve.naviguide` (Net Navi), `android.car.app.drivng`, `com.android.soundrecorder`, `com.xyauto.videooc`, `com.kyhero.car.myhost`, `com.kyhero.car.myhost2` (Original Car).
+
+Candidatas que no se han quitado: `com.xyauto.android.autotest`, `com.xygala.sdmlogger`, `com.acloud.xy.search`, `com.bumblebee.remindeasy`, `com.example.tmedia`, `com.google.android.googlequicksearchbox`, `com.android.quicksearchbox`, `com.acloud.stub.logoselector`.
+
+## 7. Datos personales
+
+La placa y cualquier dato del carro van en `car.properties` (no se sube; ver `car.ejemplo.properties`). Las capturas del README no muestran la ubicación.

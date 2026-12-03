@@ -1,0 +1,47 @@
+name: APK
+
+# Compila el launcher en cada push a main y lo publica en Releases.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Android SDK (plataforma 35 y build-tools)
+        shell: pwsh
+        run: |
+          $sm = Get-ChildItem "$env:ANDROID_HOME\cmdline-tools" -Recurse -Filter sdkmanager.bat | Select-Object -First 1
+          echo y | & $sm.FullName "platforms;android-35" "build-tools;35.0.0" | Out-Null
+
+      - name: Compilar
+        shell: pwsh
+        run: ./build.ps1
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SentraLauncher
+          path: SentraLauncher.apk
+
+      - name: Publicar en Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Sentra Launcher (build ${{ github.run_number }})
+          body: |
+            APK compilado automáticamente desde ${{ github.sha }}.
+            Está firmado con una llave temporal de CI: para instalarlo sobre una versión compilada en la laptop
+            hay que desinstalar primero (`adb uninstall com.ebrah.sentra`).
+          files: SentraLauncher.apk

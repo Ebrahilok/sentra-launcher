@@ -1,0 +1,177 @@
+package com.ebrah.sentra;
+
+import android.content.BroadcastReceiver;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Talks to the head unit's own Bluetooth module and FM tuner through the broadcasts their system apps use
+ * (found by inspecting CHQbt.apk and GalaRadio.apk). See docs/especificaciones.md §5.
+ */
+public final class CarAudio {
+    private CarAudio() { }
+
+    // ── Bluetooth music from the phone (blink module, app com.xygala.bluetooth) ──
+    public static final String BT_INFO = "com.acloud.intent.music_info";   // extras music_name / music_artist / music_album
+    public static final String BT_STATUS = "com.acloud.intent.play_status"; // byte extra play_status
+    public static String btTitle, btArtist, btAlbum;
+    public static boolean btPlaying;
+    public static long btAt; // elapsedRealtime of last BT event
+
+    // The BT app crashes (NullPointerException in blinkService) if it gets a command before its SDK service
+    // is bound, so commands are only sent once it has reported a song (= phone connected and streaming).
+    /**
+     * The blink module keeps phone audio MUTED until the BT app holds audio focus. The stock launcher asked for it
+     * behind the scenes; without this the phone "plays" but nothing is heard (and it pauses itself).
+     */
+    public static void btFocus(Context c) { send(c, "xy.btmusic.request.focus"); }
+
+    public static void btPlay(Context c) { btFocus(c); if (btTitle != null) send(c, "xy.android.bt.forceplay"); }
+    public static void btPause(Context c) { if (btTitle != null && btPlaying) send(c, "xy.android.bt.forcepause"); }
+    public static void btNext(Context c) { if (btTitle != null) send(c, "xy.android.bt.nextmedia"); }
+    public static void btPrev(Context c) { if (btTitle != null) send(c, "xy.android.bt.previousmedia"); }
+
+    /** BT counts as the active source if it reported something in the last 30 minutes and is playing. */
+    public static boolean btActive() {
+        return btPlaying && SystemClock.elapsedRealtime() - btAt < 30 * 60_000L;
+    }
+
+    // The module sends no position, so elapsed time is counted here from the song change.
+    private static long btSongStart, btPausedTotal, btPausedAt;
+    public static long btElapsedMs() {
+        if (btSongStart == 0) return -1;
+        long now = btPlaying ? SystemClock.elapsedRealtime() : (btPausedAt == 0 ? SystemClock.elapsedRealtime() : btPausedAt);
+        return now - btSongStart - btPausedTotal;
+    }
+    private static void btSetPlaying(boolean p) {
+        long now = SystemClock.elapsedRealtime();
+        if (p && !btPlaying && btPausedAt != 0) { btPausedTotal += now - btPausedAt; btPausedAt = 0; }
+        if (!p && btPlaying) btPausedAt = now;
+        btPlaying = p;
+    }
+
+    public static BroadcastReceiver registerBt(Context c, Runnable onChange) {
+        BroadcastReceiver r = new BroadcastReceiver() {
+            @Override public void onReceive(Context ctx, Intent i) {
+                btAt = SystemClock.elapsedRealtime();
+                if (BT_INFO.equals(i.getAction())) {
+                    String t = i.getStringExtra("music_name");
+                    if (t != null && !t.equals(btTitle)) { btSongStart = btAt; btPausedTotal = 0; btPausedAt = 0; }
+                    btTitle = t;
+                    btArtist = i.getStringExtra("music_artist");
+                    btAlbum = i.getStringExtra("music_album");
+                    android.util.Log.i("SentraBT", "music_info " + btTitle + " / " + btArtist);
+                    ctx.getSharedPreferences("bt", Context.MODE_PRIVATE).edit()
+                            .putString("title", btTitle).putString("artist", btArtist).putString("album", btAlbum).apply();
+                    btSetPlaying(true);
+                    radioOn = false;
+                    btFocus(ctx);
+                } else {
+                    Object raw = i.getExtras() == null ? null : i.getExtras().get("play_status");
+                    int s = raw instanceof Number ? ((Number) raw).intValue() : -1;
+                    android.util.Log.i("SentraBT", "play_status=" + raw);
+                    btSetPlaying(s == 1);
+                    if (btPlaying) {
+                        radioOn = false;
+                        if (btSongStart == 0) btSongStart = btAt;
+                        btFocus(ctx);
+                    }
+                }
+                onChange.run();
+            }
+        };
+        // last song survives launcher restarts (the module only repeats it on the next song change)
+        android.content.SharedPreferences p = c.getSharedPreferences("bt", Context.MODE_PRIVATE);
+        if (btTitle == null) { btTitle = p.getString("title", null); btArtist = p.getString("artist", null); btAlbum = p.getString("album", null); }
+        IntentFilter f = new IntentFilter(BT_INFO);
+        f.addAction(BT_STATUS);
+        c.registerReceiver(r, f);
+        return r;
+    }
+
+    // ── FM tuner (com.acloud.stub.extradio) ──
+    private static final ComponentName RADIO_SERVICE =
+            new ComponentName("com.acloud.stub.extradio", "com.radio.service.RadioService");
+    public static volatile int radioFreq; // kHz, e.g. 100100
+    public static volatile boolean radioOn;
+    private static Thread watcher;
+
+    /**
+     * Station changes are handled by the radio's own screen (QtActivity), not by its service, so the screen
+     * is opened once in the background and the launcher comes straight back on top of it.
+     */
+    public static void radioStart(Context c) {
+        PlayerService.stop();
+        btPause(c);
+        try { c.startService(new Intent().setComponent(RADIO_SERVICE)); } catch (Exception ignored) { }
+        try {
+            c.startActivity(new Intent(Intent.ACTION_MAIN).setComponent(RADIO_UI)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION));
+        } catch (Exception ignored) { }
+        Handler h = new Handler(Looper.getMainLooper());
+        h.postDelayed(() -> c.startActivity(new Intent(c, MainActivity.class).putExtra("keepSheet", true)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+                        | Intent.FLAG_ACTIVITY_NO_ANIMATION)), 900);
+        h.postDelayed(() -> send(c, "xy.fmradio.forceplay"), 1200);
+        radioOn = true;
+    }
+
+    private static final ComponentName RADIO_UI =
+            new ComponentName("com.acloud.stub.extradio", "com.acloud.stub.extradio.QtActivity");
+
+    public static void radioStop(Context c) { send(c, "xy.android.forcepause"); radioOn = false; }
+    public static void radioNextStation(Context c) { send(c, "xy.android.fmradio.frd"); }
+    public static void radioPrevStation(Context c) { send(c, "xy.android.fmradio.rev"); }
+    public static void radioStepUp(Context c) { send(c, "xy.android.seek_next"); }
+    public static void radioStepDown(Context c) { send(c, "xy.android.seek_prev"); }
+
+    /**
+     * The tuner only reports its frequency in the system log ("radio_setfreq 100100"), so we follow the log.
+     * Needs android.permission.READ_LOGS, granted once with adb (see README).
+     */
+    public static synchronized void watchRadio(Runnable onChange) {
+        if (watcher != null) return;
+        final Pattern p = Pattern.compile("(?:radio_setfreq|set freq|\"Freq\":)\\s*(\\d{5,6})");
+        final Handler h = new Handler(Looper.getMainLooper());
+        watcher = new Thread(() -> {
+            // last known frequency from the log history, then follow new lines
+            for (String[] cmd : new String[][]{
+                    {"logcat", "-d", "-v", "raw", "McuRadio:D", "ExtRadio:I", "*:S"},
+                    {"logcat", "-v", "raw", "-T", "1", "McuRadio:D", "ExtRadio:I", "*:S"}}) {
+                try {
+                    Process proc = Runtime.getRuntime().exec(cmd);
+                    BufferedReader in = new BufferedReader(new InputStreamReader(proc.getInputStream()));
+                    String line;
+                    int n = 0;
+                    while ((line = in.readLine()) != null) {
+                        n++;
+                        Matcher m = p.matcher(line);
+                        if (m.find()) {
+                            int f = Integer.parseInt(m.group(1));
+                            if (f >= 87000 && f <= 108500 && f != radioFreq) {
+                                radioFreq = f;
+                                h.post(onChange);
+                            }
+                        }
+                    }
+                    android.util.Log.i("SentraRadio", "logcat ended " + cmd[1] + " lines=" + n + " exit=" + proc.waitFor());
+                } catch (Exception e) { android.util.Log.w("SentraRadio", "logcat failed", e); }
+            }
+            watcher = null;
+        }, "radio-log");
+        watcher.setDaemon(true);
+        watcher.start();
+    }
+
+    private static void send(Context c, String action) { c.sendBroadcast(new Intent(action)); }
+}

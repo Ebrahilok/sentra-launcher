@@ -1,0 +1,18 @@
+# TODO
+
+## Pendiente
+- [ ] Confirmar que el título de la canción del teléfono aparece en la tarjeta al cambiar de canción (§5.1).
+- [ ] Revisar qué valor manda `play_status` al reproducir y al pausar (el launcher lo escribe en el registro con la etiqueta `SentraBT`).
+- [ ] Portada de la canción: buscarla en internet por título y artista cuando el estéreo tenga conexión.
+- [ ] Imagen del Sentra 2015 gris oscuro en la pantalla principal, con la placa tomada de `car.properties`.
+- [ ] Teléfono propio: marcador, contactos y pantalla de llamada con el estilo del launcher (investigar `PhoneCallActivity` y el módulo blink).
+- [ ] Barra de progreso de la música del teléfono (el módulo no manda tiempo; investigar `MusicTotalTime`).
+- [ ] Decidir si se quitan las apps candidatas de la §6.
+- [ ] Probar el reproductor USB con una memoria real (requiere USB en modo Host).
+- [ ] Revisar si el launcher de fábrica (`com.android.launcher`, 122 MB) se puede detener sin romper nada.
+
+## Hecho
+- [x] Launcher con tema día/noche, velocímetro, brújula, km/l, mapa sin internet, dock y cajón de apps.
+- [x] Widgets propios de Bluetooth, Radio FM y USB.
+- [x] Bluetooth: la música del teléfono ya no queda muda (`xy.btmusic.request.focus`).
+- [x] Bloatware quitado (§6).

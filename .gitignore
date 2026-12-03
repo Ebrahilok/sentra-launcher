@@ -1,0 +1,19 @@
+# build outputs
+build/
+*.apk
+
+# signing key: never uploaded
+*.keystore
+*.jks
+
+# offline map tiles (Esri data, downloaded with tools/fetch_tiles.py)
+tiles/
+
+# personal data of the car (plate, etc.): see car.ejemplo.properties
+car.properties
+
+# editor / OS
+.vscode/
+.idea/
+Thumbs.db
+*.idsig
