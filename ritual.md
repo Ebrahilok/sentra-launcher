@@ -78,3 +78,7 @@ Si se puede manejar sin mirar la pantalla más de un segundo, está bien hecho.
 ### 2026-12-03
 - **Hecho hoy:** launcher completo (temas día/noche, velocímetro, brújula, mapa de Culiacán sin internet, km/l, reproductor), widgets propios de Bluetooth, Radio FM y USB, botones de Waze a Casa y UAdeO, bloatware quitado. Se descubrió que el Bluetooth del teléfono queda mudo sin `xy.btmusic.request.focus`.
 - **Siguiente acción:** confirmar en el carro que el título y el tiempo de la canción del teléfono aparecen en la tarjeta, revisar los valores de `play_status` en `adb logcat -s SentraBT`, y poner la imagen del Sentra.
+
+### 2026-12-03 (tarde)
+- **Hecho hoy:** el estéreo nunca tiene internet, así que se quitaron Waze y los botones Casa/UAdeO y el mapa abre Android Auto. Se probó la foto del Sentra y se quitó. Repo público creado; el workflow compila el APK y lo publica en Releases (build-1 OK).
+- **Siguiente acción:** confirmar en el carro que la canción del teléfono (título y segundos) aparece en la tarjeta y anotar los valores de `play_status` (`adb logcat -s SentraBT`).
