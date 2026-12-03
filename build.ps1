@@ -22,7 +22,14 @@ function Invoke-Step($name, [scriptblock]$cmd) {
 }
 
 Invoke-Step 'aapt2 compile' { & "$bt\aapt2.exe" compile --dir "$root\res" -o "$out\res.zip" }
-Invoke-Step 'aapt2 link' { & "$bt\aapt2.exe" link -o "$out\base.apk" -I $androidJar --manifest "$root\AndroidManifest.xml" --java "$out\gen" "$out\res.zip" }
+# car.png (has the plate, not in git) goes in as an asset when present
+$assetArgs = @()
+if (Test-Path "$root\car.png") {
+    New-Item -ItemType Directory -Force "$out\assets" | Out-Null
+    Copy-Item "$root\car.png" "$out\assets\car.png"
+    $assetArgs = @('-A', "$out\assets")
+}
+Invoke-Step 'aapt2 link' { & "$bt\aapt2.exe" link -o "$out\base.apk" -I $androidJar --manifest "$root\AndroidManifest.xml" --java "$out\gen" @assetArgs "$out\res.zip" }
 
 # car.properties (personal, not in git) -> CarConfig.java; falls back to the example file
 $props = if (Test-Path "$root\car.properties") { "$root\car.properties" } else { "$root\car.ejemplo.properties" }

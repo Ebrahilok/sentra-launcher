@@ -10,6 +10,7 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.Outline;
 import android.graphics.Typeface;
@@ -282,7 +283,16 @@ public class MainActivity extends Activity {
         bar.setGravity(Gravity.CENTER_VERTICAL);
 
         bar.addView(buildFuelChip(), new LinearLayout.LayoutParams(-2, px(64)));
-        bar.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
+        // the owner's car (assets/car.png, built locally from tools/make_car.py; absent in CI builds)
+        FrameLayout carSlot = new FrameLayout(this);
+        try (java.io.InputStream in = getAssets().open("car.png")) {
+            ImageView car = new ImageView(this);
+            car.setImageBitmap(BitmapFactory.decodeStream(in));
+            car.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            car.setAdjustViewBounds(true);
+            carSlot.addView(car, new FrameLayout.LayoutParams(px(190), px(76), Gravity.CENTER));
+        } catch (java.io.IOException ignored) { }
+        bar.addView(carSlot, new LinearLayout.LayoutParams(0, px(80), 1f));
 
         clock = text("--:--", 56, t.text, t.day ? "sans-serif-light" : "sans-serif-thin");
         clock.setIncludeFontPadding(false);

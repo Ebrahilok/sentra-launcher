@@ -17,3 +17,6 @@ car.properties
 .idea/
 Thumbs.db
 *.idsig
+
+# car image with the plate (tools/make_car.py)
+car.png
