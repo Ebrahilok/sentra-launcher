@@ -88,6 +88,8 @@ public class MainActivity extends Activity {
     private Glyph sPlay;
     private BarView sScale;
     private android.content.BroadcastReceiver btReceiver;
+    private BtLink btLink;
+    private int btAsk; // ticks until the next song-info request
     private enum Src { NONE, SESSION, BT, RADIO }
     private Src src = Src.NONE;
 
@@ -120,11 +122,17 @@ public class MainActivity extends Activity {
         }
         TripService.start(this);
         btReceiver = CarAudio.registerBt(this, this::onAudioChanged);
+        btLink = new BtLink(this, (title, artist, album, totalMs) -> {
+            CarAudio.btSetInfo(this, title, artist, album, totalMs);
+            onAudioChanged();
+        });
+        btLink.start();
     }
 
     @Override
     protected void onDestroy() {
         try { unregisterReceiver(btReceiver); } catch (Exception ignored) { }
+        btLink.stop();
         super.onDestroy();
     }
 
@@ -193,6 +201,8 @@ public class MainActivity extends Activity {
             updateClock();
             updateProgress();
             updateFuel();
+            // the module only answers song info when asked: ask every ~3 s while the phone plays
+            if (CarAudio.btPlaying && --btAsk <= 0) { btAsk = 6; btLink.requestInfo(); }
             boolean fix = SystemClock.elapsedRealtime() - lastFixAt < 5000;
             gauge.setSpeed(fix ? lastSpeed : 0, fix, lastHeading);
             compass.setBearing(lastBearing, fix && bearingValid);
@@ -1317,9 +1327,11 @@ public class MainActivity extends Activity {
             mArtist.setText(sub);
             mArt.setVisibility(View.GONE);
             long el = CarAudio.btElapsedMs();
-            mBar.setFraction(0);
+            int total = CarAudio.btTotalMs;
+            if (total > 0 && el > total) el = total;
+            mBar.setFraction(total > 0 && el >= 0 ? el / (float) total : 0f);
             mElapsed.setText(el < 0 ? "" : fmt(el));
-            mDuration.setText("");
+            mDuration.setText(total > 0 ? fmt(total) : "");
             return;
         }
         if (src == Src.RADIO) {

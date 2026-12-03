@@ -60,22 +60,34 @@ public final class CarAudio {
         btPlaying = p;
     }
 
+    /** Song length in ms reported by getMusicInfo (0 = unknown). */
+    public static int btTotalMs;
+
+    /** New song data, from the music_info broadcast or from BtLink.onInfo (totalMs < 0 = not given). */
+    public static void btSetInfo(Context ctx, String title, String artist, String album, int totalMs) {
+        if (title == null || title.isEmpty()) return;
+        btAt = SystemClock.elapsedRealtime();
+        if (!title.equals(btTitle)) {
+            btSongStart = btAt; btPausedTotal = 0; btPausedAt = btPlaying ? 0 : btAt;
+            btTotalMs = 0;
+        }
+        btTitle = title;
+        btArtist = artist;
+        btAlbum = album;
+        if (totalMs > 0) btTotalMs = totalMs;
+        ctx.getSharedPreferences("bt", Context.MODE_PRIVATE).edit()
+                .putString("title", btTitle).putString("artist", btArtist).putString("album", btAlbum).apply();
+        radioOn = false;
+    }
+
     public static BroadcastReceiver registerBt(Context c, Runnable onChange) {
         BroadcastReceiver r = new BroadcastReceiver() {
             @Override public void onReceive(Context ctx, Intent i) {
                 btAt = SystemClock.elapsedRealtime();
                 if (BT_INFO.equals(i.getAction())) {
-                    String t = i.getStringExtra("music_name");
-                    if (t != null && !t.equals(btTitle)) { btSongStart = btAt; btPausedTotal = 0; btPausedAt = 0; }
-                    btTitle = t;
-                    btArtist = i.getStringExtra("music_artist");
-                    btAlbum = i.getStringExtra("music_album");
-                    android.util.Log.i("SentraBT", "music_info " + btTitle + " / " + btArtist);
-                    ctx.getSharedPreferences("bt", Context.MODE_PRIVATE).edit()
-                            .putString("title", btTitle).putString("artist", btArtist).putString("album", btAlbum).apply();
-                    btSetPlaying(true);
-                    radioOn = false;
-                    btFocus(ctx);
+                    android.util.Log.i("SentraBT", "music_info " + i.getStringExtra("music_name"));
+                    btSetInfo(ctx, i.getStringExtra("music_name"), i.getStringExtra("music_artist"),
+                            i.getStringExtra("music_album"), -1);
                 } else {
                     Object raw = i.getExtras() == null ? null : i.getExtras().get("play_status");
                     int s = raw instanceof Number ? ((Number) raw).intValue() : -1;

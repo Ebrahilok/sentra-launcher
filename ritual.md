@@ -82,3 +82,7 @@ Si se puede manejar sin mirar la pantalla más de un segundo, está bien hecho.
 ### 2026-12-03 (tarde)
 - **Hecho hoy:** el estéreo nunca tiene internet, así que se quitaron Waze y los botones Casa/UAdeO y el mapa abre Android Auto. Se probó la foto del Sentra y se quitó. Repo público creado; el workflow compila el APK y lo publica en Releases (build-1 OK).
 - **Siguiente acción:** confirmar en el carro que la canción del teléfono (título y segundos) aparece en la tarjeta y anotar los valores de `play_status` (`adb logcat -s SentraBT`).
+
+### 2026-12-03 (noche)
+- **Hecho hoy:** el launcher se enlaza a `blinkService` (`BtLink.java`) y pide `getMusicInfo` cada 3 s: ya llegan título, artista, álbum y duración total; barra de progreso con tiempo contado por el launcher.
+- **Siguiente acción:** controles del volante con música del teléfono por Bluetooth (ver TODO).
