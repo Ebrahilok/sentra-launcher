@@ -64,5 +64,4 @@ adb shell cmd package set-home-activity com.android.launcher/com.xyauto.common.a
 ## Créditos
 
 - Mapas: © Esri, HERE, Garmin, © colaboradores de OpenStreetMap.
-- Imagen del carro: derivada de "2013 Nissan Sentra SR front left.jpg" de Mr.choppers, Wikimedia Commons, CC BY-SA 3.0 (recortada, oscurecida y con placa; se genera con `tools/make_car.py`, no se sube porque lleva la placa).
 - Hecho con ayuda de Claude.

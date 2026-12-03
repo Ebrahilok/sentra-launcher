@@ -15,6 +15,5 @@
 - [x] Widgets propios de Bluetooth, Radio FM y USB.
 - [x] Bluetooth: la música del teléfono ya no queda muda (`xy.btmusic.request.focus`).
 - [x] Bloatware quitado (§6).
-- [x] Imagen del Sentra gris oscuro con la placa en la tarjeta del reproductor cuando no suena nada (`tools/make_car.py` → `car.png`, fuera de git).
 - [x] Botones de Waze a Casa y UAdeO en el mapa.
 - [x] Tiempo transcurrido de la canción del teléfono (contado por el launcher).

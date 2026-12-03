@@ -35,7 +35,9 @@ Diseñada para 1280 × 720; todas las medidas pasan por `px()`, que escala si la
 
 - **Temas** (`Theme.java`): día (perla `#F4F0E9`, texto `#14110D`, dorado `#946F2E`) y noche (grafito `#1C1C20`, texto `#F6F2EA`, dorado `#D4AF6A`). Automático: día de 7:00 a 19:00. El modo se guarda en `SharedPreferences("ui").mode` (0 automático, 1 día, 2 noche).
 - **Regla de diseño:** el fondo nunca es negro puro y el texto tiene contraste alto, porque la pantalla debe leerse con sol directo.
-- **Google Maps no abre** en este estéreo: el mapa y el dock usan **Waze**.
+- **Google Maps no abre** en este estéreo: el mapa y el dock usan **Waze**. Botones Casa / UAdeO: `waze://?q=<dirección>&navigate=yes` (direcciones en `car.properties`).
+- **Waze necesita internet** para buscar y calcular rutas; el estéreo no tiene datos propios (comparte del teléfono por hotspot).
+- Se probó poner una foto del carro (barra superior y tarjeta del reproductor) y se quitó: rompía la estética.
 
 ## 3. Velocidad, brújula y mapa
 

@@ -10,7 +10,6 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.Outline;
 import android.graphics.Typeface;
@@ -74,7 +73,6 @@ public class MainActivity extends Activity {
     private TextView mapStreet, mapArea;
     private TextView mSource, mTitle, mArtist, mElapsed, mDuration;
     private ImageView mArt;
-    private View mHead, mHero; // media header vs. the car shown when nothing is playing
     private Glyph mPlayGlyph, modeGlyph;
     private BarView mBar;
     private FrameLayout drawer;
@@ -579,51 +577,6 @@ public class MainActivity extends Activity {
 
     // ───────────────────────────── media ─────────────────────────────
 
-    /**
-     * The owner's car, Tesla-style: large, resting on a soft floor shadow, with a small caption.
-     * assets/car.png is built locally by tools/make_car.py (it carries the plate, so it is not in git);
-     * returns null when the APK has no car (CI builds).
-     */
-    private View buildCarHero() {
-        android.graphics.Bitmap bmp;
-        try (java.io.InputStream in = getAssets().open("car.png")) {
-            bmp = BitmapFactory.decodeStream(in);
-        } catch (java.io.IOException e) {
-            return null;
-        }
-        Theme t = Theme.T;
-        FrameLayout hero = new FrameLayout(this);
-        View floor = new View(this) {
-            final android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-            @Override protected void onDraw(android.graphics.Canvas c) {
-                float cx = getWidth() / 2f, cy = getHeight() * 0.5f, rx = getWidth() * 0.46f;
-                int core = t.day ? 0x52000000 : 0x40D4AF6A;
-                p.setShader(new android.graphics.RadialGradient(cx, cy, rx, new int[]{core, 0x00000000}, null,
-                        android.graphics.Shader.TileMode.CLAMP));
-                c.save();
-                c.scale(1f, 0.16f, cx, cy);
-                c.drawCircle(cx, cy, rx, p);
-                c.restore();
-            }
-        };
-        hero.addView(floor, new FrameLayout.LayoutParams(-1, px(60), Gravity.BOTTOM));
-        ImageView car = new ImageView(this);
-        car.setImageBitmap(bmp);
-        car.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        FrameLayout.LayoutParams carLp = new FrameLayout.LayoutParams(-1, -1);
-        carLp.topMargin = px(26);
-        carLp.bottomMargin = px(14);
-        carLp.leftMargin = px(18);
-        carLp.rightMargin = px(18);
-        hero.addView(car, carLp);
-        TextView cap = text("NISSAN SENTRA  ·  2015", 12, t.accent, "sans-serif-medium");
-        cap.setLetterSpacing(0.24f);
-        hero.addView(cap, new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL));
-        hero.setOnClickListener(v -> showSheet("bt"));
-        hero.setVisibility(View.GONE);
-        return hero;
-    }
-
     private View buildMediaCard() {
         Theme t = Theme.T;
         FrameLayout card = card();
@@ -634,17 +587,7 @@ public class MainActivity extends Activity {
 
         LinearLayout head = new LinearLayout(this);
         head.setGravity(Gravity.CENTER_VERTICAL);
-        mHead = head;
-        mHero = buildCarHero();
-        if (mHero != null) {
-            // idle: the car fills the top of the card; while something plays: art + title
-            FrameLayout top = new FrameLayout(this);
-            top.addView(head, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
-            top.addView(mHero, new FrameLayout.LayoutParams(-1, -1));
-            col.addView(top, new LinearLayout.LayoutParams(-1, px(196)));
-        } else {
-            col.addView(head);
-        }
+        col.addView(head);
 
         FrameLayout artFrame = new FrameLayout(this);
         GradientDrawable artBg = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
@@ -1386,12 +1329,6 @@ public class MainActivity extends Activity {
         else if (CarAudio.btActive()) src = Src.BT;
         else if (CarAudio.radioOn) src = Src.RADIO;
         else src = m != null ? Src.SESSION : Src.NONE;
-
-        if (mHero != null) {
-            boolean idle = src == Src.NONE;
-            mHero.setVisibility(idle ? View.VISIBLE : View.GONE);
-            mHead.setVisibility(idle ? View.INVISIBLE : View.VISIBLE);
-        }
 
         if (src == Src.BT) {
             mPlayGlyph.setType(CarAudio.btPlaying ? Glyph.PAUSE : Glyph.PLAY);
