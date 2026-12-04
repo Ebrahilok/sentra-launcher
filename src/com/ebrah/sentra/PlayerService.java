@@ -104,6 +104,7 @@ public class PlayerService extends Service {
     }
 
     private void start() {
+        CarAudio.focusedPkg = null; // USB takes the audio: BT must ask for it again
         Song s = current();
         if (s == null) return;
         if (player != null) player.release();

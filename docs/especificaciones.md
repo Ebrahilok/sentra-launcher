@@ -74,7 +74,8 @@ El Bluetooth **no** usa la pila normal de Android (está apagada). Lo maneja un 
 | launcher → estéreo | `xy.android.bt.forceplay` / `forcepause` / `nextmedia` / `previousmedia` | Controles |
 
 Reglas aprendidas a la mala:
-- **Sin `xy.btmusic.request.focus` la música del teléfono llega pero queda muda** (`blink: sbc_process_decode mute(1)`) y el teléfono se pausa solo. El launcher de fábrica lo pedía sin que se viera; el nuestro lo pide al recibir `music_info` o `play_status`.
+- **Sin `xy.btmusic.request.focus` la música del teléfono llega pero queda muda** (`blink: sbc_process_decode mute(1)`) y el teléfono se pausa solo. El launcher de fábrica lo pedía sin que se viera; el nuestro lo pide al recibir `play_status=1`, **solo si la app de BT no tiene ya el audio** (se sabe por `xy.android.intent.action.mediafocused`).
+- **Pedir `xy.btmusic.request.focus` con el teléfono ya sonando lo pausa**: `blinkService` contesta mandando `MB` (play/pausa) al módulo, luego lo reanuda solo, el launcher lo volvía a pedir… y el teléfono se pausaba cada 2–4 s (probado en el carro con Spotify, 03/12).
 - **Mandar `xy.android.bt.*` antes de que el servicio de BT esté listo hace crashear la app de Bluetooth** (`NullPointerException` en `blinkService`). Solo se mandan después de recibir una canción.
 - El módulo **no manda la portada** del disco; solo texto.
 

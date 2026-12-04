@@ -36,7 +36,29 @@ public final class CarAudio {
      */
     public static void btFocus(Context c) { send(c, "xy.btmusic.request.focus"); }
 
-    public static void btPlay(Context c) { btFocus(c); if (btTitle != null) send(c, "xy.android.bt.forceplay"); }
+    /**
+     * Package that holds the head unit's audio, from xy.android.intent.action.mediafocused (null = not seen yet).
+     * blinkService answers request.focus by sending the phone a play/pause toggle (Tx MB): asking again while the
+     * phone is already playing PAUSES it, blinkService resumes it, and the two loop forever. So focus is only
+     * asked when the BT app does not hold it already.
+     */
+    public static volatile String focusedPkg;
+    private static final String BT_PKG = "com.xygala.bluetooth";
+    private static long btFocusAskedAt;
+
+    static void btFocusIfNeeded(Context c) {
+        if (BT_PKG.equals(focusedPkg)) return;
+        long now = SystemClock.elapsedRealtime();
+        if (now - btFocusAskedAt < 5000) return; // the answer (mediafocused) may still be on its way
+        btFocusAskedAt = now;
+        focusedPkg = BT_PKG; // assumed until mediafocused says otherwise
+        android.util.Log.i("SentraBT", "request.focus");
+        btFocus(c);
+    }
+
+    public static void btPlay(Context c) {
+        if (!BT_PKG.equals(focusedPkg)) { focusedPkg = BT_PKG; btFocus(c); }
+        if (btTitle != null) send(c, "xy.android.bt.forceplay"); }
     public static void btPause(Context c) { if (btTitle != null && btPlaying) send(c, "xy.android.bt.forcepause"); }
     public static void btNext(Context c) { if (btTitle != null) send(c, "xy.android.bt.nextmedia"); }
     public static void btPrev(Context c) { if (btTitle != null) send(c, "xy.android.bt.previousmedia"); }
@@ -90,6 +112,12 @@ public final class CarAudio {
     public static BroadcastReceiver registerBt(Context c, Runnable onChange) {
         BroadcastReceiver r = new BroadcastReceiver() {
             @Override public void onReceive(Context ctx, Intent i) {
+                if (MEDIA_FOCUSED.equals(i.getAction())) {
+                    String p = focusedPackage(i);
+                    if (p != null) focusedPkg = p;
+                    android.util.Log.i("SentraBT", "mediafocused " + focusedPkg + " " + i.getExtras());
+                    return;
+                }
                 btAt = SystemClock.elapsedRealtime();
                 if (BT_INFO.equals(i.getAction())) {
                     android.util.Log.i("SentraBT", "music_info " + i.getStringExtra("music_name"));
@@ -103,7 +131,7 @@ public final class CarAudio {
                     if (btPlaying) {
                         radioOn = false;
                         if (btSongStart == 0) btSongStart = btAt;
-                        btFocus(ctx);
+                        btFocusIfNeeded(ctx);
                     }
                 }
                 onChange.run();
@@ -114,8 +142,21 @@ public final class CarAudio {
         if (btTitle == null) { btTitle = p.getString("title", null); btArtist = p.getString("artist", null); btAlbum = p.getString("album", null); }
         IntentFilter f = new IntentFilter(BT_INFO);
         f.addAction(BT_STATUS);
+        f.addAction(MEDIA_FOCUSED);
         c.registerReceiver(r, f);
         return r;
+    }
+
+    private static final String MEDIA_FOCUSED = "xy.android.intent.action.mediafocused";
+
+    /** The extra's name is not known, so take whichever string extra looks like a package name. */
+    private static String focusedPackage(Intent i) {
+        if (i.getExtras() == null) return null;
+        for (String k : i.getExtras().keySet()) {
+            Object v = i.getExtras().get(k);
+            if (v instanceof String && ((String) v).contains(".")) return (String) v;
+        }
+        return null;
     }
 
     // ── FM tuner (com.acloud.stub.extradio) ──
@@ -132,6 +173,7 @@ public final class CarAudio {
     public static void radioStart(Context c) {
         PlayerService.stop();
         btPause(c);
+        focusedPkg = null;
         try { c.startService(new Intent().setComponent(RADIO_SERVICE)); } catch (Exception ignored) { }
         try {
             c.startActivity(new Intent(Intent.ACTION_MAIN).setComponent(RADIO_UI)
