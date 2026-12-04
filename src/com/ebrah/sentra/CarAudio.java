@@ -56,10 +56,30 @@ public final class CarAudio {
         btFocus(c);
     }
 
+    /**
+     * Direct link to blinkService, set by MainActivity. Play/pause goes through it as "MA" (the module's play/pause
+     * toggle, same path as the steering wheel): xy.android.bt.forcepause only works in one a2dp state and
+     * forceplay is the same toggle with extra conditions.
+     */
+    static BtLink link;
+    private static long userPausedAt, autoPlayArmedAt;
+
     public static void btPlay(Context c) {
-        if (!BT_PKG.equals(focusedPkg)) { focusedPkg = BT_PKG; btFocus(c); }
-        if (btTitle != null) send(c, "xy.android.bt.forceplay"); }
-    public static void btPause(Context c) { if (btTitle != null && btPlaying) send(c, "xy.android.bt.forcepause"); }
+        if (btTitle == null) return;
+        // blinkService stops the phone ("MB") if it starts playing while the BT app lacks audio focus: ask first
+        focusedPkg = BT_PKG;
+        btFocus(c);
+        new Handler(Looper.getMainLooper()).postDelayed(() -> toggle(c, "xy.android.bt.forceplay"), 300);
+    }
+    public static void btPause(Context c) {
+        if (btTitle == null || !btPlaying) return;
+        userPausedAt = SystemClock.elapsedRealtime();
+        toggle(c, "xy.android.bt.forcepause");
+    }
+    private static void toggle(Context c, String fallback) {
+        android.util.Log.i("SentraBT", "toggle " + (link != null ? "MA" : fallback));
+        if (link != null) link.music(BtLink.TX_PLAY_PAUSE); else send(c, fallback);
+    }
     public static void btNext(Context c) { if (btTitle != null) send(c, "xy.android.bt.nextmedia"); }
     public static void btPrev(Context c) { if (btTitle != null) send(c, "xy.android.bt.previousmedia"); }
 
@@ -128,10 +148,24 @@ public final class CarAudio {
                     int s = raw instanceof Number ? ((Number) raw).intValue() : -1;
                     android.util.Log.i("SentraBT", "play_status=" + raw);
                     btSetPlaying(s == 1);
+                    long now = SystemClock.elapsedRealtime();
                     if (btPlaying) {
                         radioOn = false;
                         if (btSongStart == 0) btSongStart = btAt;
+                        // played from the phone while the BT app had no focus: it will be stopped in ~100 ms,
+                        // so remember to start it again once focus is held
+                        if (!BT_PKG.equals(focusedPkg)) autoPlayArmedAt = now;
                         btFocusIfNeeded(ctx);
+                    } else if (s == 2) {
+                        // the BT app abandons audio focus on every pause (blinkService continueFlag)
+                        focusedPkg = null;
+                        boolean stoppedByBtApp = now - autoPlayArmedAt < 1500 && now - userPausedAt > 3000;
+                        autoPlayArmedAt = 0;
+                        if (stoppedByBtApp) {
+                            android.util.Log.i("SentraBT", "stopped by the BT app for lack of focus: playing again");
+                            btFocusAskedAt = 0;
+                            btPlay(ctx);
+                        }
                     }
                 }
                 onChange.run();

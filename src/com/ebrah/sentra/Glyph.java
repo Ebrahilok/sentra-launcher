@@ -11,7 +11,8 @@ import android.view.View;
 public class Glyph extends View {
     public static final int NAV = 0, WAZE = 1, CARPLAY = 2, AUTO = 3, PHONE = 4, RADIO = 5,
             MUSIC = 6, GRID = 7, GEAR = 8, PREV = 9, PLAY = 10, PAUSE = 11, NEXT = 12,
-            CLOSE = 13, VIDEO = 14, FUEL = 15, SUN = 16, MOON = 17, AUTO_MODE = 18;
+            CLOSE = 13, VIDEO = 14, FUEL = 15, SUN = 16, MOON = 17, AUTO_MODE = 18,
+            HANGUP = 19, KEYPAD = 20, HANDSET = 21, CAR_AUDIO = 22;
 
     private int type;
     private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -68,6 +69,10 @@ public class Glyph extends View {
                 p.moveTo(32, 62); p.lineTo(68, 62);
                 c.drawPath(p, stroke);
                 break;
+            case HANGUP:
+                // the same handset lying down (rotated 135 degrees)
+                c.rotate(135, 50, 50);
+                // fall through
             case PHONE:
                 // classic handset
                 p.moveTo(24, 14); p.lineTo(38, 14); p.lineTo(44, 32); p.lineTo(34, 40);
@@ -164,6 +169,22 @@ public class Glyph extends View {
                 r.set(10, 26, 66, 74); c.drawRoundRect(r, 10, 10, stroke);
                 p.moveTo(70, 44); p.lineTo(90, 32); p.lineTo(90, 68); p.lineTo(70, 56); p.close();
                 c.drawPath(p, stroke);
+                break;
+            case KEYPAD:
+                for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) c.drawCircle(26 + 24 * j, 16 + 22 * i, 7, fill);
+                c.drawCircle(50, 84, 7, fill);
+                break;
+            case HANDSET:
+                // a mobile phone: the call goes to the phone itself
+                r.set(30, 10, 70, 90); c.drawRoundRect(r, 9, 9, stroke);
+                c.drawLine(44, 78, 56, 78, stroke);
+                break;
+            case CAR_AUDIO:
+                // speaker with sound waves: the call goes to the car
+                p.moveTo(14, 38); p.lineTo(30, 38); p.lineTo(50, 20); p.lineTo(50, 80); p.lineTo(30, 62); p.lineTo(14, 62); p.close();
+                c.drawPath(p, stroke);
+                r.set(46, 34, 70, 66); c.drawArc(r, -50, 100, false, stroke);
+                r.set(46, 20, 90, 80); c.drawArc(r, -50, 100, false, stroke);
                 break;
         }
         c.restore();

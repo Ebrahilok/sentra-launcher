@@ -15,6 +15,8 @@
     <!-- only to follow the FM tuner's frequency in the system log; granted with adb -->
     <uses-permission android:name="android.permission.READ_LOGS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- our call screen over the BT app's; granted with adb (appops set ... SYSTEM_ALERT_WINDOW allow) -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
     <application
         android:label="Sentra Launcher"

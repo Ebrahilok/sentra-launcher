@@ -1,11 +1,13 @@
 # TODO
 
 ## Pendiente
+- [ ] **Instalar y probar** (compilado, sin instalar: el estéreo se desconectó): botón de pausa del launcher con `MA` directo, reanudar Spotify desde el teléfono después de una pausa, y la pantalla de llamada propia. Antes: `adb shell appops set com.ebrah.sentra SYSTEM_ALERT_WINDOW allow`. Ver la vista previa (`--es callPreview talking`), luego una llamada real de prueba (el usuario autorizó llamar a Yilma).
+- [ ] Confirmar en el carro `onHfpLocal`/`onHfpRemote` y el orden de `onPhoneBook` (§5.1).
+- [ ] Portada y playlists: decidir entre Android Auto o una app en el teléfono por SPP (§5.1).
 - [ ] **Instalar y probar** la versión que muestra la canción del teléfono aunque el launcher se reinicie (pide la info cada 3 s siempre, no solo con `play_status`). Compilada, no instalada: el estéreo se desconectó.
 - [ ] Revisar que la llamada entrante siga abriendo su pantalla con el launcher enlazado a `blinkService`.
 - [ ] Confirmar que el título de la canción del teléfono aparece en la tarjeta al cambiar de canción (§5.1).
 - [ ] Revisar qué valor manda `play_status` al reproducir y al pausar (el launcher lo escribe en el registro con la etiqueta `SentraBT`).
-- [ ] Portada de la canción: buscarla en internet por título y artista cuando el estéreo tenga conexión.
 - [ ] Teléfono propio: marcador, contactos y pantalla de llamada con el estilo del launcher (investigar `PhoneCallActivity` y el módulo blink).
 - [ ] Decidir si se quitan las apps candidatas de la §6.
 - [ ] Probar el reproductor USB con una memoria real (requiere USB en modo Host).

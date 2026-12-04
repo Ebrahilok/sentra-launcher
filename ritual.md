@@ -90,3 +90,7 @@ Si se puede manejar sin mirar la pantalla más de un segundo, está bien hecho.
 ### 2026-12-03 (cierre)
 - **Hecho hoy:** controles del volante funcionan con el teléfono por Bluetooth (el launcher manda el comando directo a `blinkService` si la app de BT lo ignora).
 - **Siguiente acción:** `build.ps1 -Install` y comprobar que la tarjeta muestra la canción del teléfono por Bluetooth.
+
+### 2026-12-03 (noche 2)
+- **Hecho hoy:** Spotify ya no se pausa solo (la app de BT para al teléfono si suena sin foco de audio y suelta el foco en cada pausa; ver §5.1). Botón de pausa por `MA` directo. Pantalla de llamada propia (`CallScreen.java`) encima de la de fábrica, con contactos guardados en el estéreo. Se confirmó que el módulo no da portada ni playlists.
+- **Siguiente acción:** instalar, dar `appops SYSTEM_ALERT_WINDOW`, probar pausa/reanudar con Spotify y la pantalla de llamada (vista previa y llamada real).

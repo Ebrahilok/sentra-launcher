@@ -128,6 +128,8 @@ public class MainActivity extends Activity {
             onAudioChanged();
         });
         btLink.start();
+        CarAudio.link = btLink;
+        BtLink.calls = new CallScreen(this, btLink);
 
         // Steering-wheel keys arrive as xy.android.nextmedia / previousmedia / playpause. The BT app ignores them
         // while it lacks audio focus (blinkService.hasAudioFocus), even though the phone is audible. If it has
@@ -159,6 +161,8 @@ public class MainActivity extends Activity {
         try { unregisterReceiver(btReceiver); } catch (Exception ignored) { }
         try { unregisterReceiver(wheelReceiver); } catch (Exception ignored) { }
         btLink.stop();
+        if (CarAudio.link == btLink) CarAudio.link = null;
+        BtLink.calls = null;
         super.onDestroy();
     }
 
@@ -190,6 +194,16 @@ public class MainActivity extends Activity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         if (intent.getBooleanExtra("keepSheet", false)) return; // coming back after opening the radio
+        // look of the call screen without a real call (adb shell am start ... --es callPreview incoming|outgoing|talking)
+        String preview = intent.getStringExtra("callPreview");
+        if (preview != null && BtLink.calls != null) {
+            String n = "6670000000";
+            if (preview.equals("incoming")) BtLink.calls.onIncoming(n);
+            else if (preview.equals("outgoing")) BtLink.calls.onOutgoing(n);
+            else BtLink.calls.onTalking(n);
+            ui.postDelayed(() -> { if (BtLink.calls != null) BtLink.calls.onHangUp(); }, 10_000);
+            return;
+        }
         showDrawer(false);
         hideSheet();
     }

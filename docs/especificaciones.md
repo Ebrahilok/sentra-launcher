@@ -77,7 +77,32 @@ Reglas aprendidas a la mala:
 - **Sin `xy.btmusic.request.focus` la música del teléfono llega pero queda muda** (`blink: sbc_process_decode mute(1)`) y el teléfono se pausa solo. El launcher de fábrica lo pedía sin que se viera; el nuestro lo pide al recibir `play_status=1`, **solo si la app de BT no tiene ya el audio** (se sabe por `xy.android.intent.action.mediafocused`).
 - **Pedir `xy.btmusic.request.focus` con el teléfono ya sonando lo pausa**: `blinkService` contesta mandando `MB` (play/pausa) al módulo, luego lo reanuda solo, el launcher lo volvía a pedir… y el teléfono se pausaba cada 2–4 s (probado en el carro con Spotify, 03/12).
 - **Mandar `xy.android.bt.*` antes de que el servicio de BT esté listo hace crashear la app de Bluetooth** (`NullPointerException` en `blinkService`). Solo se mandan después de recibir una canción.
-- El módulo **no manda la portada** del disco; solo texto.
+- El módulo **no manda la portada** del disco; solo texto. Tampoco permite navegar playlists ni buscar: la interfaz `IGocsdkService` solo tiene `getMusicInfo` y play/pausa, siguiente, anterior y stop (revisado en `CHQbt.apk`, 03/12). Para portada y playlists: Android Auto, o una app propia en el teléfono por el canal SPP (`sppSendData` / `onSppData`, sin probar).
+
+**Comandos serie del módulo** (`blinkService.write`): `MA` = play/pausa (alterna), `MB` = stop, `MD` = siguiente, `ME` = anterior, `MK` = pedir datos de la canción, `VB` / `VA` = abrir / cerrar el audio del BT. Al recibir del módulo: `MB` = sonando, `MA` = en pausa.
+
+Comportamiento de `blinkService` (leído del código, 03/12):
+- `xy.btmusic.request.focus` → toma el foco de audio de Android y manda `VB`.
+- Si el teléfono empieza a sonar y la app de BT **no tiene el foco**, a los 100 ms manda `MB` y **lo para**. Por eso Spotify se pausaba solo.
+- En cada pausa del teléfono **suelta el foco** (`continueFlag`, siempre activo). La siguiente vez que suene, hay que volver a pedirlo.
+- `xy.android.bt.forcepause` solo actúa si `blink_a2dp_status == 3`; `forceplay` es el mismo `MA`. El launcher usa `MA` directo por `BtLink` (igual que el volante).
+
+**Llamadas por `blinkService`** (números de transacción de la AIDL):
+
+| Callback (estéreo → launcher) | # | | Servicio (launcher → estéreo) | # |
+|---|---|---|---|---|
+| `onCallSucceed(número)` | 4 | | `phoneAnswer()` | 33 |
+| `onIncoming(número)` | 5 | | `phoneHangUp()` | 34 |
+| `onHangUp()` | 6 | | `phoneDail(número)` | 35 |
+| `onTalking(número)` | 7 | | `phoneTransmitDTMFCode(char)` | 36 |
+| `onHfpLocal()` / `onHfpRemote()` | 10 / 11 | | `phoneTransfer()` / `phoneTransferBack()` | 37 / 38 |
+| `onPhoneBook(a, b)` / `onPhoneBookDone()` | 30 / 32 | | `phoneBookStartUpdate()` | 41 |
+| `onOutGoingOrTalkingNumber(número)` | 42 | | | |
+
+- La pantalla de llamada propia (`CallScreen.java`) se dibuja **encima** de la de fábrica (`PhoneCallActivity`), que sigue manejando la llamada. Requiere `adb shell appops set com.ebrah.sentra SYSTEM_ALERT_WINDOW allow`; sin ese permiso se ve la de fábrica.
+- Los contactos se descargan una vez (`phoneBookStartUpdate`) y se guardan en el estéreo (`SharedPreferences("contacts")`), nunca en el repo.
+- Sin confirmar en el carro: qué significa `onHfpLocal` / `onHfpRemote` (se supone audio en el carro / en el teléfono) y el orden de los dos textos de `onPhoneBook`.
+- Vista previa sin llamada real: `adb shell am start -n com.ebrah.sentra/.MainActivity --es callPreview incoming` (o `outgoing` / `talking`).
 
 ### 5.2 Radio FM (`com.acloud.stub.extradio`)
 
