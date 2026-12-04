@@ -12,7 +12,8 @@ public class Glyph extends View {
     public static final int NAV = 0, WAZE = 1, CARPLAY = 2, AUTO = 3, PHONE = 4, RADIO = 5,
             MUSIC = 6, GRID = 7, GEAR = 8, PREV = 9, PLAY = 10, PAUSE = 11, NEXT = 12,
             CLOSE = 13, VIDEO = 14, FUEL = 15, SUN = 16, MOON = 17, AUTO_MODE = 18,
-            HANGUP = 19, KEYPAD = 20, HANDSET = 21, CAR_AUDIO = 22;
+            HANGUP = 19, KEYPAD = 20, HANDSET = 21, CAR_AUDIO = 22,
+            SEARCH = 23, HOME = 24, SPEAKER = 25, SPEAKER_OFF = 26, STAR = 27, TARGET = 28, PIN = 29, CLOCK = 30;
 
     private int type;
     private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -164,6 +165,56 @@ public class Glyph extends View {
                 c.drawCircle(50, 50, 30, stroke);
                 r.set(20, 20, 80, 80);
                 c.drawArc(r, 90, 180, true, fill);
+                break;
+            case SEARCH:
+                c.drawCircle(42, 42, 24, stroke);
+                stroke.setStrokeWidth(10f);
+                c.drawLine(60, 60, 84, 84, stroke);
+                break;
+            case HOME:
+                p.moveTo(14, 48); p.lineTo(50, 16); p.lineTo(86, 48);
+                p.moveTo(24, 40); p.lineTo(24, 84); p.lineTo(76, 84); p.lineTo(76, 40);
+                c.drawPath(p, stroke);
+                r.set(42, 60, 58, 84); c.drawRect(r, fill);
+                break;
+            case SPEAKER:
+            case SPEAKER_OFF:
+                p.moveTo(14, 38); p.lineTo(30, 38); p.lineTo(50, 18); p.lineTo(50, 82); p.lineTo(30, 62); p.lineTo(14, 62); p.close();
+                c.drawPath(p, fill);
+                if (type == SPEAKER) {
+                    r.set(46, 32, 70, 68); c.drawArc(r, -50, 100, false, stroke);
+                    r.set(46, 18, 88, 82); c.drawArc(r, -50, 100, false, stroke);
+                } else {
+                    c.drawLine(62, 36, 86, 64, stroke); c.drawLine(86, 36, 62, 64, stroke);
+                }
+                break;
+            case STAR:
+                for (int i = 0; i < 10; i++) {
+                    double a = -Math.PI / 2 + Math.PI / 5 * i;
+                    float rr = i % 2 == 0 ? 40 : 17;
+                    float x = (float) (50 + rr * Math.cos(a)), y = (float) (54 + rr * Math.sin(a));
+                    if (i == 0) p.moveTo(x, y); else p.lineTo(x, y);
+                }
+                p.close();
+                c.drawPath(p, stroke);
+                break;
+            case TARGET:
+                c.drawCircle(50, 50, 26, stroke);
+                c.drawCircle(50, 50, 8, fill);
+                c.drawLine(50, 8, 50, 22, stroke); c.drawLine(50, 78, 50, 92, stroke);
+                c.drawLine(8, 50, 22, 50, stroke); c.drawLine(78, 50, 92, 50, stroke);
+                break;
+            case PIN:
+                p.moveTo(50, 90);
+                p.cubicTo(40, 70, 20, 56, 20, 38);
+                p.arcTo(20, 8, 80, 68, 180, 180, false);
+                p.cubicTo(80, 56, 60, 70, 50, 90);
+                c.drawPath(p, stroke);
+                c.drawCircle(50, 38, 9, fill);
+                break;
+            case CLOCK:
+                c.drawCircle(50, 50, 36, stroke);
+                c.drawLine(50, 50, 50, 28, stroke); c.drawLine(50, 50, 66, 58, stroke);
                 break;
             case VIDEO:
                 r.set(10, 26, 66, 74); c.drawRoundRect(r, 10, 10, stroke);
