@@ -19,6 +19,14 @@
     <!-- our call screen over the BT app's; granted with adb (appops set ... SYSTEM_ALERT_WINDOW allow) -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
+    <!-- navigation apps the launcher looks for (needed only if targetSdk goes to 30+) -->
+    <queries>
+        <package android:name="com.waze" />
+        <package android:name="app.organicmaps" />
+        <package android:name="net.osmand" />
+        <package android:name="net.osmand.plus" />
+    </queries>
+
     <application
         android:label="Sentra Launcher"
         android:icon="@drawable/ic_launcher"

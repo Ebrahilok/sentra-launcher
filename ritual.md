@@ -34,6 +34,14 @@
 7. **No mandar a la radio `xy.android.fm_scan_next` ni `xy.android.key.scan`**: borran las estaciones guardadas.
 8. No usar negro puro de fondo: la pantalla se tiene que leer con sol directo.
 9. El internet del estéreo es **opcional**: todo tiene que funcionar sin conexión; lo que use internet es un extra. No se usa Android Auto: la navegación es Waze (con internet) o mapas sin conexión.
+10. **Dos modelos, una carga: Claude y Codex (vía `cx`).**
+    - `cx uso` muestra el uso de Codex (ventana de 5 h y semanal); revisarlo cada 5–10 prompts. El uso de Claude lo ve el dueño con `/usage`.
+    - `cx ask "<brief>"` le habla a Codex en **solo lectura**: segunda opinión para diseños dudosos o para revisar un diff. Codex no ve el repo: el brief lleva el fragmento que importa.
+    - El brief se guarda en `docs/encargos-codex/<tarea>.md` y se corre con `cx ask "$(cat docs/encargos-codex/<tarea>.md)"`.
+    - Uso de Claude alto → **Codex escribe, Claude revisa** línea por línea: `CX_REPO=/c/Users/iebra/sentra-launcher CX_WT_PREFIX=sentra-codex cx wt <tarea> docs/encargos-codex/<tarea>.md` (worktree y rama `codex/<tarea>`, en segundo plano; salida en `/tmp/codex-<tarea>.txt`). Claude revisa el `git diff`, comprueba que compile (`build.ps1` o el workflow) y une o rechaza con motivos.
+    - Uso de Codex > ~75 % → solo encargos pequeños; > 90 % → Claude hace todo.
+    - Briefs técnicos: sin datos personales, sin placa ni direcciones, sin secretos.
+    - Lo que diga Codex se comprueba antes de aplicarlo (ej. 05/12: avisó de la visibilidad de paquetes de Android 11, pero el launcher usa `targetSdkVersion` 29 y no le aplica).
 
 ## Antes de empezar
 
@@ -98,3 +106,7 @@ Si se puede manejar sin mirar la pantalla más de un segundo, está bien hecho.
 ### 2026-12-05
 - **Hecho hoy:** se deja de usar Android Auto. El mapa y el nuevo botón Waze del dock abren Waze con internet y una app de mapas sin conexión (Organic Maps / OsmAnd) cuando no hay internet; el internet queda como opcional. Compilado solo en GitHub Actions (sin SDK en esta PC), no instalado.
 - **Siguiente acción:** apagar el Android Auto automático en el teléfono, instalar Organic Maps en el estéreo con el mapa de Sinaloa, instalar el APK y probar el mapa con y sin hotspot.
+
+### 2026-12-05 (tarde)
+- **Hecho hoy:** regla 10 (Codex vía `cx`) copiada de los otros rituales. Revisión de Codex con `cx ask` (`docs/encargos-codex/revision-navegacion-obd.md`): la navegación ahora abre las apps por paquete y prueba cada app sin conexión; se agregó `<queries>`. Plan OBD-II anotado en §8 de especificaciones.
+- **Siguiente acción:** la misma de arriba (Android Auto en el teléfono, Organic Maps, probar el mapa con y sin hotspot); después escoger el lector OBD USB.

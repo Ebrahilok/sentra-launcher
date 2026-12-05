@@ -38,7 +38,7 @@ Diseñada para 1280 × 720; todas las medidas pasan por `px()`, que escala si la
 - **Ya no se usa Android Auto** (decidido el 05/12). La navegación corre **en el estéreo**.
 - **El internet es opcional, nunca obligatorio**: a veces el estéreo tiene internet por el hotspot del teléfono y a veces no (el teléfono se apaga o se queda en casa). Todo lo del launcher debe funcionar sin internet; lo que use internet es un extra.
 - El mapa y el botón **Waze** del dock llaman `openNavigation()`:
-  1. Con internet (red `VALIDATED`) → **Waze** (`com.waze`).
+  1. Con internet (red `VALIDATED`) → **Waze** (`com.waze`). Las apps se abren por paquete (`getLaunchIntentForPackage`), no por actividad; el launcher usa `targetSdkVersion` 29, así que la visibilidad de paquetes de Android 11 no aplica (igual se declaran en `<queries>`).
   2. Sin internet → app de mapas sin conexión si está instalada (`app.organicmaps`, luego `net.osmand`).
   3. Sin internet y sin esa app → Waze de todos modos, con aviso: **Waze no busca ni calcula rutas sin datos** (solo sigue una ruta ya calculada si se pierde la señal a medio camino).
 - El Android Auto automático se apaga **en el teléfono**, no en el estéreo: ZLink (`com.zjinnova.zlink`) se queda instalado porque también es CarPlay.
@@ -138,6 +138,24 @@ Quitadas solo para el usuario 0 (se recuperan con `adb shell cmd package install
 `com.txznet.aipal`, `com.txznet.smartadapter`, `com.txznet.txz`, `com.txznet.weather` (asistente de voz PODOFO, crasheaba en segundo plano), `com.ex.dabplayer.pad` (DAB+), `com.pve.naviguide` (Net Navi), `android.car.app.drivng`, `com.android.soundrecorder`, `com.xyauto.videooc`, `com.kyhero.car.myhost`, `com.kyhero.car.myhost2` (Original Car).
 
 Candidatas que no se han quitado: `com.xyauto.android.autotest`, `com.xygala.sdmlogger`, `com.acloud.xy.search`, `com.bumblebee.remindeasy`, `com.example.tmedia`, `com.google.android.googlequicksearchbox`, `com.android.quicksearchbox`, `com.acloud.stub.logoselector`.
+
+## 8. OBD-II (plan, sin probar)
+
+Revisado con Codex el 05/12 (`docs/encargos-codex/revision-navegacion-obd.md`). Nada de esto se ha probado en el carro.
+
+- El Sentra 2015 (B17, MRA8DE, CVT JF015E) tiene OBD-II por CAN (ISO 15765-4).
+- **Lector USB** (ELM327 con chip FTDI/CH340, u OBDLink EX):
+  - Bluetooth no sirve, porque el BT del estéreo no pasa por la pila de Android (§5.1).
+  - Wi-Fi tampoco conviene: ocupa el Wi-Fi que usa el hotspot.
+  - Driver: `usb-serial-for-android` (MIT), copiando su fuente de una versión fija porque no hay Gradle. Falta comprobar que `UsbManager` vea el lector con el USB en modo Host.
+- **Batería:** el pin 16 tiene corriente con el carro apagado.
+  - Dejar de sondear al apagar el carro, para que el lector y las ECU se duerman. El OBDLink EX consume menos de 1 mA en reposo.
+  - Medir el consumo del carro dormido, con y sin lector.
+  - Si sigue alto, alimentar el lector desde ACC con fusible.
+- **Datos:**
+  - Consumo: PID `01 5E` si la ECU lo da. Si no, por MAF: `01 10`, `MAF[g/s] = (256·A+B)/100` y `L/h ≈ 0.329 × MAF` (AFR 14.7, 745 g/L). Se muestra como estimado.
+  - Además: RPM, refrigerante, carga, voltaje (`AT RV`, medido en el lector) y códigos (`03`).
+- **Temperatura del CVT:** sin confirmar la dirección CAN ni el PID. Hay que validarla contra CONSULT → TRANSMISSION → Data Monitor → FLUID TEMP del manual de servicio.
 
 ## 7. Datos personales
 

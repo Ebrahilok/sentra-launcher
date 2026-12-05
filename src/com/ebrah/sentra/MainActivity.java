@@ -990,7 +990,7 @@ public class MainActivity extends Activity {
     private View buildDock() {
         LinearLayout dock = new LinearLayout(this);
         dock.setOrientation(LinearLayout.HORIZONTAL);
-        if (exists(WAZE) || offlineNav() != null) {
+        if (hasNavigation()) {
             View nav = tile(Glyph.WAZE, "Waze");
             nav.setOnClickListener(v -> openNavigation());
             dock.addView(nav, tileLp());
@@ -1528,7 +1528,7 @@ public class MainActivity extends Activity {
 
     // ───────────────────────────── navigation ─────────────────────────────
 
-    private static final ComponentName WAZE = new ComponentName("com.waze", "com.waze.FreeMapAppActivity");
+    private static final String WAZE = "com.waze";
     /** Offline navigation apps, in order of preference (work with a downloaded map, no internet). */
     private static final String[] OFFLINE_NAV = { "app.organicmaps", "net.osmand", "net.osmand.plus" };
 
@@ -1540,28 +1540,31 @@ public class MainActivity extends Activity {
         return nc != null && nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
     }
 
-    private Intent offlineNav() {
-        for (String pkg : OFFLINE_NAV) {
-            Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
-            if (i != null) return i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        }
-        return null;
+    private boolean installed(String pkg) { return getPackageManager().getLaunchIntentForPackage(pkg) != null; }
+
+    private boolean hasNavigation() {
+        if (installed(WAZE)) return true;
+        for (String pkg : OFFLINE_NAV) if (installed(pkg)) return true;
+        return false;
+    }
+
+    /** Opens an app by package; false if it is not installed or would not open. */
+    private boolean openPackage(String pkg) {
+        Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
+        if (i == null) return false;
+        try { startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return true; }
+        catch (ActivityNotFoundException | SecurityException e) { return false; }
     }
 
     /** Waze needs internet to search and route; without it, an offline maps app if there is one. */
     private void openNavigation() {
-        boolean waze = exists(WAZE), net = online();
-        Intent offline = offlineNav();
-        if (waze && net) { launch(WAZE); return; }
-        if (offline != null) {
-            try { startActivity(offline); return; } catch (ActivityNotFoundException | SecurityException ignored) { }
-        }
-        if (waze) {
-            launch(WAZE);
+        if (online() && openPackage(WAZE)) return;
+        for (String pkg : OFFLINE_NAV) if (openPackage(pkg)) return;
+        if (openPackage(WAZE)) {
             Toast.makeText(this, "Sin internet: Waze no puede buscar rutas. Activa el hotspot del teléfono.",
                     Toast.LENGTH_LONG).show();
         } else {
-            Toast.makeText(this, "Waze no está instalado", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "No hay app de navegación: instala Waze u Organic Maps", Toast.LENGTH_LONG).show();
         }
     }
 
