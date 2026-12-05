@@ -12,7 +12,7 @@ public class Glyph extends View {
     public static final int NAV = 0, WAZE = 1, CARPLAY = 2, AUTO = 3, PHONE = 4, RADIO = 5,
             MUSIC = 6, GRID = 7, GEAR = 8, PREV = 9, PLAY = 10, PAUSE = 11, NEXT = 12,
             CLOSE = 13, VIDEO = 14, FUEL = 15, SUN = 16, MOON = 17, AUTO_MODE = 18,
-            HANGUP = 19, KEYPAD = 20, HANDSET = 21, CAR_AUDIO = 22;
+            HANGUP = 19, KEYPAD = 20, HANDSET = 21, CAR_AUDIO = 22, ENGINE = 23;
 
     private int type;
     private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -185,6 +185,13 @@ public class Glyph extends View {
                 c.drawPath(p, stroke);
                 r.set(46, 34, 70, 66); c.drawArc(r, -50, 100, false, stroke);
                 r.set(46, 20, 90, 80); c.drawArc(r, -50, 100, false, stroke);
+                break;
+            case ENGINE:
+                // dial with a needle: the car's own readings (OBD)
+                r.set(12, 22, 88, 98); c.drawArc(r, 160, 220, false, stroke);
+                p.moveTo(50, 60); p.lineTo(70, 38);
+                c.drawPath(p, stroke);
+                c.drawCircle(50, 60, 7, fill);
                 break;
         }
         c.restore();

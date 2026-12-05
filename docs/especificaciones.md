@@ -162,4 +162,11 @@ Revisado con Codex el 05/12 (`docs/encargos-codex/revision-navegacion-obd.md`). 
 - **Datos:**
   - Consumo: PID `01 5E` si la ECU lo da. Si no, por MAF: `01 10`, `MAF[g/s] = (256·A+B)/100` y `L/h ≈ 0.329 × MAF` (AFR 14.7, 745 g/L). Se muestra como estimado.
   - Además: RPM, refrigerante, carga, voltaje (`AT RV`, medido en el lector) y códigos (`03`).
+- **Código (05/12, compilado, sin probar):** `ObdService.java` (servicio en primer plano, escrito por Codex y revisado por Claude; encargo en `docs/encargos-codex/obd-service.md`) y la hoja **Motor** del dock (`motorSheet()` en `MainActivity`).
+  - Busca el lector solo, en este orden: el último que funcionó → Bluetooth clásico emparejado con nombre `obd|veepeak|elm|v-link|vgate…` → BLE (escaneo de 10 s, servicios `FFF0`/`FFE0`/`18F0`) → Wi-Fi `192.168.0.10:35000`. Sin lector, reintenta cada 30 s (60 s tras 5 fallas). **Nunca enciende el Bluetooth de Android**: si está apagado, la hoja dice "Bluetooth de Android apagado".
+  - Preferencias `SharedPreferences("obd")`: `mode` (auto/bt/ble/wifi), `addr`, `transport`, `tripKm`, `tripL`, `totalKm`, `totalL`, `lastSeen`. El viaje vuelve a 0 si el servicio arranca con más de 10 min sin lecturas.
+  - ELM: `ATZ ATE0 ATL0 ATS0 ATH0 ATAT1 ATSP6`, `0100` (si falla, `ATSP0`). Solo pide PIDs soportados. Cada vuelta (~0.5 s): RPM, velocidad, `015E` o MAF; cada 2 s: carga y acelerador; cada 10 s: refrigerante, admisión, gasolina, `ATRV`; cada 2 min: MIL y `03`.
+  - Motor apagado 3 min → solo `ATRV` cada 30 s; si sube a ≥ 13 V (alternador) vuelve a leer todo; con < 12.4 V por 5 min suelta el lector y lo revisa cada 2 min.
+  - Hoja Motor: RPM, temperatura (dorado → aviso a ≥ 105 °C), batería, km/l ahora, L/h (`≈` si es por MAF), carga, acelerador, gasolina, viaje y códigos; "Borrar códigos" pide confirmación. El botón del dock dice "Motor ⚠" con check engine o ≥ 108 °C, y avisa una vez cada 5 min si se calienta.
+  - Para probar: `adb logcat -s SentraOBD` muestra cada comando y respuesta cruda.
 - **Temperatura del CVT:** sin confirmar la dirección CAN ni el PID. Hay que validarla contra CONSULT → TRANSMISSION → Data Monitor → FLUID TEMP del manual de servicio.

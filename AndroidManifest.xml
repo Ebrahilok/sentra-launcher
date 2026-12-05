@@ -12,6 +12,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.BLUETOOTH" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
     <!-- only to follow the FM tuner's frequency in the system log; granted with adb -->
     <uses-permission android:name="android.permission.READ_LOGS" />
@@ -62,6 +64,9 @@
 
         <service android:name=".TripService" android:exported="false"
             android:foregroundServiceType="location" />
+
+        <service android:name=".ObdService" android:exported="false"
+            android:foregroundServiceType="connectedDevice|location" />
 
         <service android:name=".PlayerService" android:exported="false"
             android:foregroundServiceType="mediaPlayback" />

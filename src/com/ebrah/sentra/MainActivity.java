@@ -81,6 +81,10 @@ public class MainActivity extends Activity {
     private LinearLayout drawerGrid;
     private TextView drawerCount;
     private TextView fuelMain, fuelSub;
+    // engine (OBD-II) sheet and dock tile
+    private TextView[] mVal, mUnit;
+    private TextView mTrip, mCodes, mDockLabel;
+    private long hotWarnedAt;
 
     // floating mini widgets (Bluetooth / Radio / USB)
     private FrameLayout sheet;
@@ -124,6 +128,7 @@ public class MainActivity extends Activity {
             requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION}, 1);
         }
         TripService.start(this);
+        try { ObdService.start(this); } catch (RuntimeException e) { /* the launcher must never fall over */ }
         btReceiver = CarAudio.registerBt(this, this::onAudioChanged);
         btLink = new BtLink(this, (title, artist, album, totalMs) -> {
             CarAudio.btSetInfo(this, title, artist, album, totalMs);
@@ -251,6 +256,7 @@ public class MainActivity extends Activity {
             compass.setBearing(lastBearing, fix && bearingValid);
             if (src != Src.SESSION) renderMedia();
             updateSheet();
+            updateEngineAlerts();
             ui.postDelayed(this, 500);
         }
     };
@@ -756,7 +762,10 @@ public class MainActivity extends Activity {
         sFreq = sSub = sTitle = sArtist = null;
         sPlay = null;
         sScale = null;
-        View content = kind.equals("radio") ? radioSheet() : kind.equals("usb") ? usbSheet() : btSheet();
+        mVal = mUnit = null;
+        mTrip = mCodes = null;
+        View content = kind.equals("radio") ? radioSheet() : kind.equals("usb") ? usbSheet()
+                : kind.equals("motor") ? motorSheet() : btSheet();
         sheetCard.addView(content, match());
         updateSheet();
         sheet.setAlpha(0f);
@@ -970,6 +979,7 @@ public class MainActivity extends Activity {
 
     private void updateSheet() {
         if (sheet == null || sheet.getVisibility() != View.VISIBLE) return;
+        if (sheetKind.equals("motor")) { updateMotor(); return; }
         if (sheetKind.equals("radio")) {
             if (sFreq != null) sFreq.setText(CarAudio.radioFreq > 0 ? freqText() : "--.-");
             if (sScale != null) sScale.setFraction(CarAudio.radioFreq > 0 ? (CarAudio.radioFreq - 87500) / 20500f : 0f);
@@ -983,6 +993,155 @@ public class MainActivity extends Activity {
             if (sPlay != null) sPlay.setType(CarAudio.btPlaying ? Glyph.PAUSE : Glyph.PLAY);
             if (sSub != null) sSub.setText(has ? (CarAudio.btPlaying ? "Sonando desde tu teléfono" : "En pausa") : "Esperando música del teléfono");
         }
+    }
+
+    // ───────────────────────────── engine (OBD-II) ─────────────────────────────
+
+    private static final String[] M_LABELS = { "RPM", "Temperatura del motor", "Batería", "Rendimiento ahora",
+            "Consumo", "Carga del motor", "Acelerador", "Gasolina" };
+
+    private View motorSheet() {
+        Theme t = Theme.T;
+        LinearLayout col = sheetFrame(Glyph.ENGINE, "Motor", "");
+        mVal = new TextView[M_LABELS.length];
+        mUnit = new TextView[M_LABELS.length];
+        for (int row = 0; row < 2; row++) {
+            LinearLayout r = new LinearLayout(this);
+            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, 0, 1f);
+            rlp.topMargin = px(14);
+            for (int c = 0; c < 4; c++) {
+                int i = row * 4 + c;
+                LinearLayout cell = new LinearLayout(this);
+                cell.setOrientation(LinearLayout.VERTICAL);
+                cell.setGravity(Gravity.CENTER);
+                GradientDrawable bg = new GradientDrawable();
+                bg.setCornerRadius(px(18));
+                bg.setColor(t.halo);
+                cell.setBackground(bg);
+                LinearLayout num = new LinearLayout(this);
+                num.setGravity(Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+                mVal[i] = text("--", 44, t.text, t.day ? "sans-serif-light" : "sans-serif-thin");
+                mVal[i].setIncludeFontPadding(false);
+                mUnit[i] = text("", 17, t.accent, "sans-serif-medium");
+                mUnit[i].setPadding(px(6), 0, 0, px(6));
+                num.addView(mVal[i]);
+                num.addView(mUnit[i]);
+                cell.addView(num);
+                TextView label = text(M_LABELS[i], 14, t.muted, "sans-serif-medium");
+                label.setGravity(Gravity.CENTER);
+                cell.addView(label);
+                LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, -1, 1f);
+                clp.leftMargin = px(6);
+                clp.rightMargin = px(6);
+                r.addView(cell, clp);
+            }
+            col.addView(r, rlp);
+        }
+        mTrip = text("", 17, t.text, "sans-serif-medium");
+        mTrip.setPadding(px(6), px(16), 0, 0);
+        col.addView(mTrip);
+        mCodes = text("", 16, t.muted, "sans-serif-medium");
+        mCodes.setPadding(px(6), px(4), 0, px(12));
+        col.addView(mCodes);
+        LinearLayout actions = new LinearLayout(this);
+        actions.setGravity(Gravity.CENTER);
+        actions.addView(pill("Borrar códigos", v -> confirmClearCodes()), new LinearLayout.LayoutParams(-2, px(52)));
+        actions.addView(new View(this), new LinearLayout.LayoutParams(px(16), 1));
+        actions.addView(pill("Buscar lector otra vez", v -> {
+            ObdService.rescan(this);
+            Toast.makeText(this, "Buscando el lector OBD…", Toast.LENGTH_SHORT).show();
+        }), new LinearLayout.LayoutParams(-2, px(52)));
+        col.addView(actions);
+        return col;
+    }
+
+    private void updateMotor() {
+        if (mVal == null) return;
+        Theme t = Theme.T;
+        ObdService.Data d = ObdService.last();
+        boolean fresh = d.connected && SystemClock.elapsedRealtime() - d.updatedAt < 45_000;
+        if (sSub != null) sSub.setText(d.status == null ? "Sin lector OBD" : d.status);
+        setStat(0, fresh && d.rpm >= 0 ? String.valueOf(d.rpm) : "--", "rpm", t.text);
+        boolean hasTemp = fresh && d.coolant != Integer.MIN_VALUE;
+        setStat(1, hasTemp ? String.valueOf(d.coolant) : "--", "°C",
+                hasTemp && d.coolant >= 105 ? t.warn : t.text);
+        boolean hasV = fresh && d.volts > 0;
+        // engine running: 13.2–14.8 V is the alternator charging; parked: below 12.2 V the battery is low
+        boolean badV = hasV && (d.volts < 12.2f || d.volts > 15.0f);
+        setStat(2, hasV ? String.format(es, "%.1f", d.volts) : "--", "V", badV ? t.warn : t.text);
+        setStat(3, fresh && d.kmlNow > 0 ? String.format(es, "%.1f", Math.min(d.kmlNow, 99.9f)) : "--", "km/l", t.text);
+        setStat(4, fresh && d.fuelRate >= 0 ? String.format(es, "%.1f", d.fuelRate) : "--",
+                d.fuelRateEstimated ? "L/h ≈" : "L/h", t.text);
+        setStat(5, fresh && d.load >= 0 ? String.valueOf(Math.round(d.load)) : "--", "%", t.text);
+        setStat(6, fresh && d.throttle >= 0 ? String.valueOf(Math.round(d.throttle)) : "--", "%", t.text);
+        setStat(7, fresh && d.fuelLevel >= 0 ? String.valueOf(Math.round(d.fuelLevel)) : "--", "%", t.text);
+        if (mTrip != null) {
+            mTrip.setText(d.tripKm > 0.1f && d.tripLiters > 0.01f
+                    ? String.format(es, "Este viaje: %.1f km · %.2f L · %.1f km/l promedio", d.tripKm, d.tripLiters, d.tripKm / d.tripLiters)
+                    : "Este viaje: todavía sin datos");
+        }
+        if (mCodes != null) {
+            if (!d.connected) {
+                mCodes.setText("Conecta el lector OBD (debajo del volante) y enciende el carro.");
+                mCodes.setTextColor(t.muted);
+            } else if (d.codes.length > 0) {
+                mCodes.setText("Check engine: " + TextUtils.join("  ·  ", d.codes));
+                mCodes.setTextColor(t.warn);
+            } else {
+                mCodes.setText(d.mil ? "Check engine encendido (sin códigos leídos todavía)" : "Sin códigos de falla");
+                mCodes.setTextColor(d.mil ? t.warn : t.ok);
+            }
+        }
+    }
+
+    private void setStat(int i, String value, String unit, int color) {
+        mVal[i].setText(value);
+        mVal[i].setTextColor(color);
+        mUnit[i].setText(value.equals("--") ? "" : unit);
+    }
+
+    private void confirmClearCodes() {
+        Theme t = Theme.T;
+        AlertDialog dlg = new AlertDialog.Builder(this, t.day
+                ? android.R.style.Theme_Material_Light_Dialog_Alert : android.R.style.Theme_Material_Dialog_Alert)
+                .setTitle("¿Borrar los códigos de falla?")
+                .setMessage("Se apaga el check engine, pero si la falla sigue, vuelve a encenderse. "
+                        + "Hazlo con el motor apagado y la llave en ON. Anota los códigos antes si los quieres guardar.")
+                .setNegativeButton("Cancelar", null)
+                .setPositiveButton("Borrar", (x, w) -> ObdService.clearCodes(this))
+                .create();
+        dlg.setOnDismissListener(x -> hideSystemBars());
+        dlg.show();
+    }
+
+    /** Dock tile shows "Motor ⚠" with a check engine or a hot engine; one toast if it overheats. */
+    private void updateEngineAlerts() {
+        ObdService.Data d = ObdService.last();
+        boolean fresh = d.connected && SystemClock.elapsedRealtime() - d.updatedAt < 45_000;
+        boolean hot = fresh && d.coolant != Integer.MIN_VALUE && d.coolant >= 108;
+        boolean warn = fresh && (hot || d.mil || d.codes.length > 0);
+        if (mDockLabel != null) {
+            mDockLabel.setText(warn ? "Motor ⚠" : "Motor");
+            mDockLabel.setTextColor(warn ? Theme.T.warn : Theme.T.text);
+        }
+        long now = SystemClock.elapsedRealtime();
+        if (hot && now - hotWarnedAt > 5 * 60_000) {
+            hotWarnedAt = now;
+            Toast.makeText(this, "Motor caliente: " + d.coolant + " °C. Si sigue subiendo, oríllate y apágalo.",
+                    Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private static TextView findLabel(View v) {
+        if (v instanceof TextView) return (TextView) v;
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = g.getChildCount() - 1; i >= 0; i--) {
+                TextView t = findLabel(g.getChildAt(i));
+                if (t != null) return t;
+            }
+        }
+        return null;
     }
 
     // ───────────────────────────── dock ─────────────────────────────
@@ -1004,6 +1163,10 @@ public class MainActivity extends Activity {
         View usb = tile(Glyph.MUSIC, "Música USB");
         usb.setOnClickListener(v -> showSheet("usb"));
         dock.addView(usb, tileLp());
+        View motor = tile(Glyph.ENGINE, "Motor");
+        mDockLabel = findLabel(motor);
+        motor.setOnClickListener(v -> showSheet("motor"));
+        dock.addView(motor, tileLp());
         View apps = tile(Glyph.GRID, "Apps");
         apps.setOnClickListener(v -> showDrawer(true));
         dock.addView(apps, tileLp());

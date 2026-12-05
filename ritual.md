@@ -110,3 +110,7 @@ Si se puede manejar sin mirar la pantalla más de un segundo, está bien hecho.
 ### 2026-12-05 (tarde)
 - **Hecho hoy:** regla 10 (Codex vía `cx`) copiada de los otros rituales. Revisión de Codex con `cx ask` (`docs/encargos-codex/revision-navegacion-obd.md`): la navegación ahora abre las apps por paquete y prueba cada app sin conexión; se agregó `<queries>`. Plan OBD-II anotado en §8 de especificaciones.
 - **Siguiente acción:** la misma de arriba (Android Auto en el teléfono, Organic Maps, probar el mapa con y sin hotspot); después escoger el lector OBD USB.
+
+### 2026-12-05 (noche)
+- **Hecho hoy:** lector OBD-II sin teléfono: `ObdService` (Codex, revisado por Claude) busca el Veepeak por Bluetooth clásico, BLE o Wi-Fi, y la hoja **Motor** del dock muestra RPM, temperatura, batería, consumo, viaje y códigos. Compilado en GitHub, sin probar.
+- **Siguiente acción:** con la laptop en el carro: instalar, abrir Motor, `adb logcat -s SentraOBD`; si el Bluetooth de Android está apagado, probar encenderlo sin romper el del teléfono (ver TODO).
