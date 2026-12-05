@@ -6,7 +6,8 @@
 - [ ] **Instalar y probar** el mapa y el botón Waze: con hotspot debe abrir Waze; sin internet, Organic Maps.
 - [ ] OBD: fijar las respuestas a la ECU del motor (`ATSH7E0`); hoy el RPM alterna entre motor y transmisión.
 - [ ] OBD: probar el consumo y el viaje manejando, y "Borrar códigos" con un código real.
-- [ ] **Re-emparejar el POCO F7** (los emparejamientos se borraron el 05/12) y confirmar `avrcp(1)`: título, artista y play/pausa en la tarjeta.
+- [ ] **Teléfono: apagar Android Auto inalámbrico para el carro.** Con `com.zjinnova.zlink` cerrado en el estéreo, el SPP que el teléfono abre cada 12 s cae en el canal del OBD (`obdstate(2)`) y el lector no responde (05/12). Probar después que el km/l del motor salga en la pastilla de arriba.
+- [x] **Re-emparejar el POCO F7** (los emparejamientos se borraron el 05/12) y confirmar `avrcp(1)`: título, artista y play/pausa en la tarjeta.
 - [ ] **Revisar, compilar e instalar** el encargo de Codex `portada-y-servicio` (portada por internet con caché + aviso de servicio). Pedir el kilometraje del tablero al dueño para el primer uso.
 - [ ] ABS/VDC: C1103 y C1104 activos (sensores de rueda delanteros). Revisión en taller: conector del módulo ABS, arnés y tierra; luego `19 02 FF` en `740` para confirmar.
 - [ ] **Instalar y probar** (compilado, sin instalar: el estéreo se desconectó): botón de pausa del launcher con `MA` directo, reanudar Spotify desde el teléfono después de una pausa, y la pantalla de llamada propia. Antes: `adb shell appops set com.ebrah.sentra SYSTEM_ALERT_WINDOW allow`. Ver la vista previa (`--es callPreview talking`), luego una llamada real de prueba (el usuario autorizó llamar a Yilma).
