@@ -36,3 +36,6 @@
 - [x] Tiempo transcurrido de la canción del teléfono (contado por el launcher).
 
 - [ ] Bitácora: compilar ambas apps con la misma llave y probar en el estéreo inicio y fin, reinicio, avisos HFP/A2DP y desconexión, exportación por MTP, permisos y borrado.
+- [ ] Probar Companion junto al carro (red SentraCarro, portada, posición, datos móviles siguen).
+- [ ] Escanear todos los módulos con la llave en ON.
+- [ ] Primer viaje con Bitácora: revisar conductor detectado y exportar CSV.

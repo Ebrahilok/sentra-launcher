@@ -138,3 +138,13 @@ Si se puede manejar sin mirar la pantalla más de un segundo, está bien hecho.
 - **Después (mismo día):** POCO F7 re-emparejado, `avrcp(1)` y la tarjeta muestra la canción. Encargo de Codex revisado (bien; solo se protegió `unregisterReceiver`), compilado, instalado y en `main`. La pastilla de arriba muestra el km/l **del motor** cuando el OBD está conectado (ahora / promedio del viaje); sin OBD sigue el cálculo por tanque. Se cerró Android Auto (`com.zjinnova.zlink`) en el estéreo y entonces el SPP del teléfono le gana el canal al OBD.
 - **Siguiente acción:** apagar Android Auto inalámbrico en el teléfono, reabrir Motor y confirmar km/l en la pastilla; con internet, confirmar que sale la portada; escribir el kilometraje del tablero en Motor → Servicio.
 - **Cierre:** OBD y música del teléfono funcionando juntos otra vez (regla 13). Se quitó a Claude de los commits del día (historia reescrita y etiquetas `build-14`…`build-19` movidas; el código no cambió).
+
+### 2026-12-05 (tarde) — apps nuevas
+- Release `v2026.12.05` en GitHub con SentraLauncher / SentraCompanion / SentraBitacora (`build.ps1 -App ...`).
+- Companion instalado en el POCO (Xiaomi bloquea `adb install`: se instala tocando el APK, o activar "Instalar vía USB").
+  Contraseña de SentraCarro escrita en la app, acceso a notificaciones dado por adb (`cmd notification allow_listener`).
+  Falta probarlo junto al carro: desde la casa el teléfono no ve la red SentraCarro.
+- Servidor del launcher probado: `POST /now` a 192.168.202.207:8765 → `200 {"needArt":true}`.
+- Escáner: con el carro apagado solo contestan 0x743/0x745/0x74D (sin códigos). La lista de módulos ahora solo
+  crece y siempre incluye 7E0/7E1/7E2/740. Falta escanear con la llave en ON.
+- El SoC del estéreo es Snapdragon 460 (SM4250), no 665. Root/ROM: no recomendado.
