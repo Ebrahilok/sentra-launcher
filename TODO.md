@@ -5,7 +5,7 @@
 - [ ] **Estéreo:** instalar Organic Maps y descargar el mapa de Sinaloa (necesita internet una sola vez).
 - [ ] **Instalar y probar** el mapa y el botón Waze: con hotspot debe abrir Waze; sin internet, Organic Maps.
 - [ ] OBD: probar en el carro el filtro `ATSH7E0`/`ATCRA7E8` y la lectura de códigos `03`, `07` y `0A`.
-- [ ] Completar el encargo del escáner de módulos: descubrimiento, UDS/KWP, informe, monitores, cuadro congelado e interfaz; todavía no están implementados.
+- [ ] Probar en el carro el escáner de módulos: descubrimiento, UDS/KWP, informe, monitores, cuadro congelado y borrado; validar formatos KWP y tiempos.
 - [ ] OBD: probar el consumo y el viaje manejando, y "Borrar códigos" con un código real.
 - [ ] **OBD + teléfono a la vez:** en el teléfono, olvidar el carro en Android Auto y apagar "Agregar autos nuevos"; luego confirmar que el OBD contesta con el teléfono conectado (regla 13). "Conexión de fondo" de zlink funciona pero vuelve loco al teléfono: queda apagada.
 - [x] **Re-emparejar el POCO F7** (los emparejamientos se borraron el 05/12) y confirmar `avrcp(1)`: título, artista y play/pausa en la tarjeta.

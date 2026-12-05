@@ -148,7 +148,7 @@ Prioridad: app con sesión reproduciendo → Bluetooth reproduciendo → radio e
 - Los datos que llegan de un SPP se pasan como hexadecimal a `blinkService` (aparecen en `Rx-->data-->`). Hay además un socket `/dev/socket/goc_spp` (permisos 666, SELinux permisivo) cuyo protocolo no se ha confirmado.
 - Emparejado probado: el Veepeak quedó en la lista (`addr9`) con PIN `1234`. El PIN del estéreo quedó en `1234` (antes `0000`).
 - **Lo que funciona: el socket `/dev/socket/goc_spp`.** El cliente escribe primero la dirección del lector (12 hex, sin `:` ni `\r`); `blink` conecta el SPP y desde ahí todo pasa crudo al ELM327 y de regreso. Cerrar el socket desconecta. `ObdService` lo usa como transporte `blink` (§8). La dirección se guarda en el estéreo con `adb shell am start -n com.ebrah.sentra/.MainActivity --es obdAddr <dirección>` (nunca en el repo).
-- Probado en el carro el 05/12 con el motor encendido: RPM, temperatura, batería, MAF, carga, acelerador, gasolina y `03` (sin códigos). Responden dos ECU (motor y transmisión); para RPM cada una da su valor, así que falta fijar `ATSH7E0`.
+- Probado en el carro el 05/12 con el motor encendido: RPM, temperatura, batería, MAF, carga, acelerador, gasolina y `03` (sin códigos). Responden dos ECU (motor y transmisión); para RPM cada una da su valor, así que se configuró `ATSH7E0` y `ATCRA7E8` en código; falta probar el filtro en el carro.
 - El módulo **no tiene** descarga de portadas (sin BIP/cover art en `blink`): la portada de Spotify por Bluetooth no es posible con esta pila.
 
 ## 6. Apps de fábrica quitadas
@@ -185,11 +185,21 @@ Revisado con Codex el 05/12 (`docs/encargos-codex/revision-navegacion-obd.md`). 
 - **Código (05/12, compilado, sin probar):** `ObdService.java` (servicio en primer plano, escrito por Codex y revisado por Claude; encargo en `docs/encargos-codex/obd-service.md`) y la hoja **Motor** del dock (`motorSheet()` en `MainActivity`).
   - Busca el lector solo, en este orden: el último que funcionó → Bluetooth clásico emparejado con nombre `obd|veepeak|elm|v-link|vgate…` → BLE (escaneo de 10 s, servicios `FFF0`/`FFE0`/`18F0`) → Wi-Fi `192.168.0.10:35000`. Sin lector, reintenta cada 30 s (60 s tras 5 fallas). **Nunca enciende el Bluetooth de Android**: si está apagado, la hoja dice "Bluetooth de Android apagado".
   - Preferencias `SharedPreferences("obd")`: `mode` (auto/bt/ble/wifi), `addr`, `transport`, `tripKm`, `tripL`, `totalKm`, `totalL`, `lastSeen`. El viaje vuelve a 0 si el servicio arranca con más de 10 min sin lecturas.
-  - ELM: `ATZ ATE0 ATL0 ATS0 ATH0 ATAT1 ATSP6`, `0100` (si falla, `ATSP0`). Solo pide PIDs soportados. Cada vuelta (~0.5 s): RPM, velocidad, `015E` o MAF; cada 2 s: carga y acelerador; cada 10 s: refrigerante, admisión, gasolina, `ATRV`; cada 2 min: MIL y `03`.
+  - ELM: `ATZ ATE0 ATL0 ATS0 ATH0 ATAT1 ATSP6 ATSH7E0 ATCRA7E8`, `0100`. Solo pide PIDs soportados. Cada vuelta (~0.5 s): RPM, velocidad, `015E` o MAF; cada 2 s: carga y acelerador; cada 10 s: refrigerante, admisión, gasolina, `ATRV`; cada 2 min: MIL y códigos `03`, `07` y `0A`.
   - Motor apagado 3 min → solo `ATRV` cada 30 s; si sube a ≥ 13 V (alternador) vuelve a leer todo; con < 12.4 V por 5 min suelta el lector y lo revisa cada 2 min.
   - Hoja Motor: RPM, temperatura (dorado → aviso a ≥ 105 °C), batería, km/l ahora, L/h (`≈` si es por MAF), carga, acelerador, gasolina, viaje y códigos; "Borrar códigos" pide confirmación. El botón del dock dice "Motor ⚠" con check engine o ≥ 108 °C, y avisa una vez cada 5 min si se calienta.
   - Para probar: `adb logcat -s SentraOBD` muestra cada comando y respuesta cruda.
 - **Temperatura del CVT:** sin confirmar la dirección CAN ni el PID. Hay que validarla contra CONSULT → TRANSMISSION → Data Monitor → FLUID TEMP del manual de servicio.
+
+### Escáner de módulos
+
+La hoja Motor abre Diagnóstico y guarda el último informe en el estéreo para consultarlo sin conexión. El escaneo usa el mismo enlace del servicio OBD y pausa las lecturas normales mientras trabaja. El dock avisa si el último informe contiene códigos activos. Se puede volver a buscar módulos o borrar códigos de un módulo o de todos, siempre con confirmación y lectura posterior.
+
+El descubrimiento prueba `7E0`–`7E7` (respuesta +8) y `740`–`75F` (respuesta +0x20) con `3E00` y, si no responde, `10C0`. Guarda los identificadores encontrados; la búsqueda explícita vuelve a recorrerlos. Se conocen `7E0` Motor, `7E1/7E2` CVT y `740` ABS/VDC; los demás se muestran por identificador. El ELM usa `ATSP6`, `ATCAF1`, filtro y control de flujo por módulo y `ATST19`; al terminar se restaura el filtro `7E0`/`7E8` y el ajuste normal de tiempo. `adb logcat -s SentraScan` muestra comandos, respuestas y fallos.
+
+Los módulos se consultan con UDS `1902FF` y, ante rechazo, sesión `10C0`; se prueban también `17FF00` y `1800FF00` de KWP. KWP admite la respuesta con cuenta y registros de dos bytes de código más estado; otros formatos se muestran crudos, sin afirmar que no hay códigos. La interpretación de KWP queda por confirmar en el carro. El borrado usa `14FFFFFF`, sesión si hace falta, o `14FF00`; motor usa `04`. Motor también lee `03`, `07`, `0A`, monitores `0101` y cuadro congelado `02`. No se usan servicios de programación ni actuadores. Las descripciones se incluyen en el código y funcionan sin internet.
+
+**Por probar en el carro:** descubrimiento, flujo ISO-TP, formatos KWP, restauración del lector, borrado y lectura posterior; el tiempo total depende del adaptador y de las ECU. Una respuesta ausente o incompleta no confirma que el módulo esté libre de fallas.
 
 ### 8.1 Servicio programado
 

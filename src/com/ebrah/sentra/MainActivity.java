@@ -815,7 +815,7 @@ public class MainActivity extends Activity {
         mVal = mUnit = null;
         mTrip = mCodes = null;
         View content = kind.equals("radio") ? radioSheet() : kind.equals("usb") ? usbSheet()
-                : kind.equals("motor") ? motorSheet() : btSheet();
+                : kind.equals("motor") ? motorSheet() : kind.equals("diagnostico") ? diagnosticSheet() : btSheet();
         sheetCard.addView(content, match());
         sheet.setAlpha(0f);
         sheetCard.setScaleX(0.94f);
@@ -1120,8 +1120,94 @@ public class MainActivity extends Activity {
             Toast.makeText(this, "Buscando el lector OBD…", Toast.LENGTH_SHORT).show();
         }), new LinearLayout.LayoutParams(-2, px(52)));
         col.addView(actions);
+        LinearLayout scanActions = new LinearLayout(this);
+        scanActions.setGravity(Gravity.CENTER);
+        scanActions.setPadding(0, px(12), 0, 0);
+        scanActions.addView(pill("Escanear todo", v -> { showSheet("diagnostico"); startDiagnostic(false, -2); }), new LinearLayout.LayoutParams(-2, px(52)));
+        col.addView(scanActions);
         addServiceSection(col);
         return frame;
+    }
+
+    private LinearLayout diagnosticContent;
+    private String diagnosticProgress = "Último informe guardado";
+    private boolean diagnosticBusy;
+
+    private View diagnosticSheet() {
+        LinearLayout frame = sheetFrame(Glyph.ENGINE, "Diagnóstico", "");
+        ScrollView scroll = new ScrollView(this);
+        frame.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+        diagnosticContent = new LinearLayout(this);
+        diagnosticContent.setOrientation(LinearLayout.VERTICAL);
+        scroll.addView(diagnosticContent);
+        renderDiagnostic(CarScan.load(this));
+        return frame;
+    }
+
+    private void startDiagnostic(boolean discover, int clearId) {
+        if (diagnosticBusy) return;
+        diagnosticBusy = true;
+        diagnosticProgress = "Preparando diagnóstico…";
+        renderDiagnostic(CarScan.load(this));
+        boolean accepted = CarScan.start(this, discover, clearId, (progress, report) -> {
+            diagnosticProgress = progress;
+            if (progress.equals("Informe actualizado") || progress.startsWith("Error:")) diagnosticBusy = false;
+            if (sheetKind.equals("diagnostico")) renderDiagnostic(report);
+            updateEngineAlerts();
+        });
+        if (!accepted) {
+            diagnosticBusy = false;
+            diagnosticProgress = "Conecta el lector OBD antes de escanear";
+            renderDiagnostic(CarScan.load(this));
+        }
+    }
+
+    private void renderDiagnostic(CarScan.Report report) {
+        if (diagnosticContent == null || !sheetKind.equals("diagnostico")) return;
+        LinearLayout col = diagnosticContent;
+        col.removeAllViews();
+        Theme t = Theme.T;
+        TextView status = text(diagnosticProgress, 18, t.accent, "sans-serif-medium");
+        status.setPadding(0, px(14), 0, px(10)); col.addView(status);
+        LinearLayout actions = new LinearLayout(this);
+        View scan = pill("Escanear", v -> startDiagnostic(false, -2)); scan.setEnabled(!diagnosticBusy); actions.addView(scan);
+        actions.addView(new View(this), new LinearLayout.LayoutParams(px(12), 1));
+        View search = pill("Buscar módulos otra vez", v -> startDiagnostic(true, -2)); search.setEnabled(!diagnosticBusy); actions.addView(search);
+        actions.addView(new View(this), new LinearLayout.LayoutParams(px(12), 1));
+        View clear = pill("Borrar todos", v -> confirmDiagnosticClear(-1, "todos los módulos")); clear.setEnabled(!diagnosticBusy && report != null && !report.modules.isEmpty()); actions.addView(clear);
+        col.addView(actions);
+        if (report == null) { col.addView(text("Todavía no hay un informe guardado.", 18, t.muted, "sans-serif")); return; }
+        TextView date = text("Informe: " + java.text.DateFormat.getDateTimeInstance().format(new java.util.Date(report.date)), 16, t.muted, "sans-serif");
+        date.setPadding(0, px(16), 0, px(8)); col.addView(date);
+        for (CarScan.Module module : report.modules) {
+            String summary = !module.answered ? "no contestó" : !module.note.isEmpty() && module.codes.isEmpty() ? "lectura incompleta" : module.codes.isEmpty() ? "✔ sin códigos" : "⚠ " + module.codes.size() + " códigos";
+            TextView row = text(module.name() + " · " + summary, 20, module.codes.isEmpty() ? t.text : t.warn, "sans-serif-medium");
+            row.setPadding(px(12), px(14), px(12), px(14)); row.setBackgroundColor(t.halo);
+            row.setOnClickListener(v -> showDiagnosticModule(module));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.bottomMargin = px(5); col.addView(row, lp);
+        }
+        TextView heading = text("Motor · monitores de preparación", 22, t.text, "serif"); heading.setPadding(0, px(18), 0, px(5)); col.addView(heading);
+        col.addView(text(report.monitors, 17, t.text, "sans-serif"));
+        TextView freeze = text("Cuadro congelado", 22, t.text, "serif"); freeze.setPadding(0, px(18), 0, px(5)); col.addView(freeze);
+        col.addView(text(report.freeze, 17, t.text, "sans-serif"));
+    }
+
+    private void showDiagnosticModule(CarScan.Module module) {
+        StringBuilder body = new StringBuilder();
+        for (String code : module.codes) body.append(code).append("\n\n");
+        if (module.codes.isEmpty()) body.append(module.answered && module.note.isEmpty() ? "Sin códigos." : "No hay códigos confirmados.");
+        if (!module.note.isEmpty()) body.append("\n").append(module.note);
+        AlertDialog dialog = serviceDialog().setTitle(module.name()).setMessage(body.toString())
+                .setPositiveButton("Borrar códigos de este módulo", (d, w) -> confirmDiagnosticClear(module.id, module.name())).create();
+        dialog.setOnDismissListener(d -> hideSystemBars()); dialog.show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(!diagnosticBusy && module.answered);
+    }
+
+    private void confirmDiagnosticClear(int id, String name) {
+        AlertDialog dialog = serviceDialog().setTitle("¿Borrar códigos de " + name + "?")
+                .setMessage("Hazlo con el motor apagado y la llave en ON. Se volverán a leer los códigos; si la falla continúa pueden regresar.")
+                .setPositiveButton("Borrar", (d, w) -> startDiagnostic(false, id)).create();
+        dialog.setOnDismissListener(d -> hideSystemBars()); dialog.show();
     }
 
     private void addServiceSection(LinearLayout col) {
@@ -1265,11 +1351,23 @@ public class MainActivity extends Activity {
             if (!d.connected) {
                 mCodes.setText("Conecta el lector OBD (debajo del volante) y enciende el carro.");
                 mCodes.setTextColor(t.muted);
-            } else if (d.codes.length > 0) {
-                mCodes.setText("Check engine: " + TextUtils.join("  ·  ", d.codes));
+            } else if (d.codes.length > 0 || d.pendingCodes.length > 0 || d.permanentCodes.length > 0) {
+                StringBuilder message = new StringBuilder();
+                if (d.codes.length > 0) message.append("Guardados: ").append(TextUtils.join(" · ", d.codes));
+                if (d.pendingCodes.length > 0) {
+                    if (message.length() > 0) message.append("\n");
+                    message.append("Pendientes: ").append(TextUtils.join(" · ", d.pendingCodes));
+                }
+                if (d.permanentCodes.length > 0) {
+                    if (message.length() > 0) message.append("\n");
+                    message.append("Permanentes: ").append(TextUtils.join(" · ", d.permanentCodes));
+                }
+                mCodes.setText(message.toString());
                 mCodes.setTextColor(t.warn);
             } else {
-                mCodes.setText(d.mil ? "Check engine encendido (sin códigos leídos todavía)" : "Sin códigos de falla");
+                boolean allRead = d.codesRead && d.pendingCodesRead && d.permanentCodesRead;
+                mCodes.setText(d.mil ? "Check engine encendido (sin códigos leídos todavía)"
+                        : allRead ? "Sin códigos de falla" : "Sin códigos conocidos; lectura incompleta");
                 mCodes.setTextColor(d.mil ? t.warn : t.ok);
             }
         }
@@ -1301,7 +1399,8 @@ public class MainActivity extends Activity {
         boolean fresh = d.connected && SystemClock.elapsedRealtime() - d.updatedAt < 45_000;
         boolean hot = fresh && d.coolant != Integer.MIN_VALUE && d.coolant >= 108;
         boolean due = Maintenance.anyDue(this);
-        boolean warn = due || (fresh && (hot || d.mil || d.codes.length > 0));
+        CarScan.Report report = CarScan.load(this);
+        boolean warn = due || (report != null && report.active()) || (fresh && (hot || d.mil || d.codes.length > 0));
         if (mDockLabel != null) {
             mDockLabel.setText(warn ? "Motor ⚠" : "Motor");
             mDockLabel.setTextColor(warn ? Theme.T.warn : Theme.T.text);

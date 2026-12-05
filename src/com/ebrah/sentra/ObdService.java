@@ -83,6 +83,19 @@ public final class ObdService extends Service {
 
     private static volatile Data latest = new Data();
     private static Listener listener;
+    private static volatile ObdService instance;
+    private ScanJob scanJob;
+    interface ScanJob { void run(Link link) throws Exception; void failed(String reason); }
+    static boolean runScan(ScanJob job) {
+        ObdService service = instance;
+        if (service == null) return false;
+        synchronized (service.gate) {
+            if (service.ready == null || service.scanJob != null) return false;
+            service.scanJob = job;
+            service.gate.notifyAll();
+            return true;
+        }
+    }
 
     interface Listener { void onObd(Data d); }
 
@@ -96,7 +109,9 @@ public final class ObdService extends Service {
         boolean fuelRateEstimated;
         float kmlNow = -1, tripKm, tripLiters, fuelLevel = -1, volts = -1;
         boolean mil;
+        boolean codesRead, pendingCodesRead, permanentCodesRead;
         String[] codes = new String[0];
+        String[] pendingCodes = new String[0], permanentCodes = new String[0];
         long updatedAt;
 
         Data() { }
@@ -120,7 +135,12 @@ public final class ObdService extends Service {
             fuelLevel = from.fuelLevel;
             volts = from.volts;
             mil = from.mil;
+            codesRead = from.codesRead;
+            pendingCodesRead = from.pendingCodesRead;
+            permanentCodesRead = from.permanentCodesRead;
             codes = from.codes.clone();
+            pendingCodes = from.pendingCodes.clone();
+            permanentCodes = from.permanentCodes.clone();
             updatedAt = from.updatedAt;
         }
     }
@@ -180,6 +200,7 @@ public final class ObdService extends Service {
 
     @Override public void onCreate() {
         super.onCreate();
+        instance = this;
         try {
             NotificationManager nm = getSystemService(NotificationManager.class);
             nm.createNotificationChannel(new NotificationChannel("obd", "Lector OBD-II",
@@ -251,6 +272,7 @@ public final class ObdService extends Service {
         }
         if (worker != null) worker.interrupt();
         closeQuietly(old);
+        instance = null;
         super.onDestroy();
     }
 
@@ -261,6 +283,9 @@ public final class ObdService extends Service {
         active = null;
         ready = null;
         clearTarget = null;
+        ScanJob pending = scanJob;
+        scanJob = null;
+        if (pending != null) pending.failed("El lector se desconectó antes del escaneo");
         return old;
     }
 
@@ -349,7 +374,7 @@ public final class ObdService extends Service {
 
     private void waitUntil(int attempt, long deadline, Link link) throws InterruptedException {
         synchronized (gate) {
-            while (current(attempt) && (link == null || clearTarget != link)) {
+            while (current(attempt) && (link == null || (clearTarget != link && scanJob == null))) {
                 long remaining = deadline - SystemClock.elapsedRealtime();
                 if (remaining <= 0) return;
                 gate.wait(remaining);
@@ -754,7 +779,7 @@ public final class ObdService extends Service {
         return new UUID(((long) shortId << 32) | 0x1000, 0x800000805f9b34fbL);
     }
 
-    private interface Link {
+    interface Link {
         void exchange(byte[] command, int timeout, StringBuilder response)
                 throws IOException, InterruptedException;
     }
@@ -1001,7 +1026,7 @@ public final class ObdService extends Service {
         }
     }
 
-    private static String command(Link link, String request, int timeout) throws IOException, InterruptedException {
+    static String command(Link link, String request, int timeout) throws IOException, InterruptedException {
         StringBuilder raw = new StringBuilder();
         Log.d(TAG, ">> " + request);
         try {
@@ -1026,7 +1051,7 @@ public final class ObdService extends Service {
         command(link, "ATZ", 5000);
         long remaining = 1500 - (SystemClock.elapsedRealtime() - start);
         if (remaining > 0) Thread.sleep(remaining);
-        for (String setup : new String[]{"ATE0", "ATL0", "ATS0", "ATH0", "ATAT1", "ATSP6"}) {
+        for (String setup : new String[]{"ATE0", "ATL0", "ATS0", "ATH0", "ATAT1", "ATSP6", "ATSH7E0", "ATCRA7E8"}) {
             String response = command(link, setup);
             if (!ElmParser.hasLine(response, "OK") && !"ATAT1".equals(setup)) {
                 throw new IOException("ELM rejected " + setup);
@@ -1034,11 +1059,6 @@ public final class ObdService extends Service {
         }
         String response = command(link, "0100");
         byte[] map = ElmParser.parsePid(response, 0x00, 4);
-        if (map == null && ElmParser.noData(response)) {
-            if (!ElmParser.hasLine(command(link, "ATSP0"), "OK")) throw new IOException("ELM rejected ATSP0");
-            response = command(link, "0100", 10000);
-            map = ElmParser.parsePid(response, 0x00, 4);
-        }
         if (map == null && !ElmParser.noData(response)) throw new IOException("Invalid 0100 response");
         return map;
     }
@@ -1077,6 +1097,14 @@ public final class ObdService extends Service {
             publish(attempt, data);
             while (current(attempt)) {
                 read = false;
+                ScanJob job;
+                synchronized (gate) { job = scanJob; scanJob = null; }
+                if (job != null) {
+                    try { job.run(link); }
+                    catch (Exception e) { job.failed(e.toString()); throw new IOException("Scan failed", e); }
+                    lastPoll = 0;
+                    nextCodes = 0;
+                }
                 if (takeClearRequest()) {
                     String response = command(link, "04");
                     if (ElmParser.clearAcknowledged(response)) {
@@ -1190,8 +1218,13 @@ public final class ObdService extends Service {
             String[] codes = ElmParser.parseCodes(command(link, "03"));
             if (codes != null) {
                 data.codes = codes;
+                data.codesRead = true;
                 read = true;
             }
+            String[] pending = ElmParser.parseCodes(command(link, "07"), 0x47);
+            if (pending != null) { data.pendingCodes = pending; data.pendingCodesRead = true; }
+            String[] permanent = ElmParser.parseCodes(command(link, "0A"), 0x4a);
+            if (permanent != null) { data.permanentCodes = permanent; data.permanentCodesRead = true; }
         }
 
         private boolean takeClearRequest() {
@@ -1311,7 +1344,9 @@ public final class ObdService extends Service {
         }
 
         // Each indexed ISO-TP block is one ECU response. A missing block is not an empty list.
-        static String[] parseCodes(String raw) {
+        static String[] parseCodes(String raw) { return parseCodes(raw, 0x43); }
+
+        static String[] parseCodes(String raw, int response) {
             Set<String> codes = new LinkedHashSet<>();
             boolean valid = false;
             StringBuilder block = new StringBuilder();
@@ -1321,7 +1356,7 @@ public final class ObdService extends Service {
                 if (matcher.matches()) {
                     int index = Character.digit(matcher.group(1).charAt(0), 16);
                     if (index == 0 && next != 0) {
-                        valid |= addCodes(codes, block.toString());
+                        valid |= addCodes(codes, block.toString(), response);
                         block.setLength(0);
                         next = 0;
                     }
@@ -1329,23 +1364,23 @@ public final class ObdService extends Service {
                         block.append(matcher.group(2));
                         next = (index + 1) & 0xf;
                     } else {
-                        valid |= addCodes(codes, block.toString());
+                        valid |= addCodes(codes, block.toString(), response);
                         block.setLength(0);
                         next = -1;
                     }
                 } else {
-                    valid |= addCodes(codes, block.toString());
+                    valid |= addCodes(codes, block.toString(), response);
                     block.setLength(0);
                     next = -1;
-                    valid |= addCodes(codes, line);
+                    valid |= addCodes(codes, line, response);
                 }
             }
-            valid |= addCodes(codes, block.toString());
+            valid |= addCodes(codes, block.toString(), response);
             return valid ? codes.toArray(new String[0]) : null;
         }
 
-        private static boolean addCodes(Set<String> codes, String frame) {
-            if (!frame.startsWith("43") || frame.length() < 4 || (frame.length() & 1) != 0
+        private static boolean addCodes(Set<String> codes, String frame, int response) {
+            if (!frame.startsWith(String.format(Locale.ROOT, "%02X", response)) || frame.length() < 4 || (frame.length() & 1) != 0
                     || !HEX.matcher(frame).matches()) return false;
             int count = hexByte(frame, 2);
             if (frame.length() < 4 + count * 4) return false;
