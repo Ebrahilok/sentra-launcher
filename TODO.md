@@ -6,10 +6,12 @@
 - [ ] **Instalar y probar** el mapa y el botón Waze: con hotspot debe abrir Waze; sin internet, Organic Maps.
 - [ ] OBD: fijar las respuestas a la ECU del motor (`ATSH7E0`); hoy el RPM alterna entre motor y transmisión.
 - [ ] OBD: probar el consumo y el viaje manejando, y "Borrar códigos" con un código real.
-- [ ] OBD-II sin teléfono (§8): confirmar el modelo del Veepeak. Si es Bluetooth, probar con adb si el Bluetooth de Android del estéreo enciende y lo encuentra, sin romper el BT del teléfono (blink). Si no → comprar lector USB (FTDI/CH340 u OBDLink EX).
+- [ ] **Re-emparejar el POCO F7** (los emparejamientos se borraron el 05/12) y confirmar `avrcp(1)`: título, artista y play/pausa en la tarjeta.
+- [ ] **Revisar, compilar e instalar** el encargo de Codex `portada-y-servicio` (portada por internet con caché + aviso de servicio). Pedir el kilometraje del tablero al dueño para el primer uso.
+- [ ] ABS/VDC: C1103 y C1104 activos (sensores de rueda delanteros). Revisión en taller: conector del módulo ABS, arnés y tierra; luego `19 02 FF` en `740` para confirmar.
 - [ ] **Instalar y probar** (compilado, sin instalar: el estéreo se desconectó): botón de pausa del launcher con `MA` directo, reanudar Spotify desde el teléfono después de una pausa, y la pantalla de llamada propia. Antes: `adb shell appops set com.ebrah.sentra SYSTEM_ALERT_WINDOW allow`. Ver la vista previa (`--es callPreview talking`), luego una llamada real de prueba (el usuario autorizó llamar a Yilma).
 - [ ] Confirmar en el carro `onHfpLocal`/`onHfpRemote` y el orden de `onPhoneBook` (§5.1).
-- [ ] Portada y playlists: decidir entre Android Auto o una app en el teléfono por SPP (§5.1).
+- [ ] Playlists: el módulo no las da (§5.1). La portada se resolvió por internet (encargo `portada-y-servicio`).
 - [ ] **Instalar y probar** la versión que muestra la canción del teléfono aunque el launcher se reinicie (pide la info cada 3 s siempre, no solo con `play_status`). Compilada, no instalada: el estéreo se desconectó.
 - [ ] Revisar que la llamada entrante siga abriendo su pantalla con el launcher enlazado a `blinkService`.
 - [ ] Confirmar que el título de la canción del teléfono aparece en la tarjeta al cambiar de canción (§5.1).
@@ -20,6 +22,9 @@
 - [ ] Revisar si el launcher de fábrica (`com.android.launcher`, 122 MB) se puede detener sin romper nada.
 
 ## Hecho
+- [x] OBD en vivo por el socket de `blink` (05/12, probado con el motor encendido).
+- [x] Radio sin abrir su pantalla (05/12, probado).
+- [x] ABS/VDC: lectura y borrado de códigos por UDS en `740` (05/12).
 - [x] Controles del volante con el teléfono por Bluetooth: si `blinkService` no los atiende (sin `hasAudioFocus`), el launcher manda `musicNext/Previous/PlayOrPause` directo (probado en el carro el 03/12).
 - [x] Launcher con tema día/noche, velocímetro, brújula, km/l, mapa sin internet, dock y cajón de apps.
 - [x] Widgets propios de Bluetooth, Radio FM y USB.
