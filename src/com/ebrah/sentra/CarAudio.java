@@ -96,6 +96,7 @@ public final class CarAudio {
 
     // The module sends no position, so elapsed time is counted here from the song change.
     private static long btSongStart, btPausedTotal, btPausedAt;
+    private static boolean btInfoSeen;
     public static long btElapsedMs() {
         if (btSongStart == 0) return -1;
         long now = btPlaying ? SystemClock.elapsedRealtime() : (btPausedAt == 0 ? SystemClock.elapsedRealtime() : btPausedAt);
@@ -122,9 +123,11 @@ public final class CarAudio {
         btInfoAt = SystemClock.elapsedRealtime();
         btAt = SystemClock.elapsedRealtime();
         if (!title.equals(btTitle)) {
-            btSongStart = btAt; btPausedTotal = 0; btPausedAt = btPlaying ? 0 : btAt;
+            // only a change seen while running gives a real start; the first song after a launcher start is mid-way
+            btSongStart = btInfoSeen ? btAt : 0; btPausedTotal = 0; btPausedAt = btPlaying ? 0 : btAt;
             btTotalMs = 0;
         }
+        btInfoSeen = true;
         btTitle = title;
         btArtist = artist;
         btAlbum = album;
