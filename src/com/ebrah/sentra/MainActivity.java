@@ -24,6 +24,8 @@ import android.media.MediaMetadata;
 import android.media.session.MediaController;
 import android.media.session.MediaSessionManager;
 import android.media.session.PlaybackState;
+import android.net.ConnectivityManager;
+import android.net.NetworkCapabilities;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
@@ -527,8 +529,8 @@ public class MainActivity extends Activity {
         card.setClipToOutline(true);
         map = new MapTileView(this);
         card.addView(map, match());
-        // navigation runs on the phone (Android Auto); the head unit has no internet for Waze/Maps
-        map.setOnClickListener(v -> launch(cmp("com.zjinnova.zlink", "com.zjinnova.android.zlink.features.launcher.AutoActivity")));
+        // navigation: Waze when there is internet, an offline maps app when there is not (no Android Auto)
+        map.setOnClickListener(v -> openNavigation());
 
         // top label
         TextView label = text("UBICACIÓN", 12, t.text, "sans-serif-medium");
@@ -988,8 +990,11 @@ public class MainActivity extends Activity {
     private View buildDock() {
         LinearLayout dock = new LinearLayout(this);
         dock.setOrientation(LinearLayout.HORIZONTAL);
-        addTile(dock, Glyph.AUTO, "Android Auto", cmp("com.zjinnova.zlink",
-                "com.zjinnova.android.zlink.features.launcher.AutoActivity"));
+        if (exists(WAZE) || offlineNav() != null) {
+            View nav = tile(Glyph.WAZE, "Waze");
+            nav.setOnClickListener(v -> openNavigation());
+            dock.addView(nav, tileLp());
+        }
         addTile(dock, Glyph.CARPLAY, "CarPlay", cmp("com.zjinnova.zlink",
                 "com.zjinnova.android.zlink.features.launcher.CarPlayActivity"));
         addTile(dock, Glyph.PHONE, "Teléfono", BT_APP);
@@ -1518,6 +1523,45 @@ public class MainActivity extends Activity {
             startActivity(i);
         } catch (ActivityNotFoundException | SecurityException e) {
             Toast.makeText(this, "No se pudo abrir la app", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    // ───────────────────────────── navigation ─────────────────────────────
+
+    private static final ComponentName WAZE = new ComponentName("com.waze", "com.waze.FreeMapAppActivity");
+    /** Offline navigation apps, in order of preference (work with a downloaded map, no internet). */
+    private static final String[] OFFLINE_NAV = { "app.organicmaps", "net.osmand", "net.osmand.plus" };
+
+    /** True when the head unit has working internet (e.g. the phone's hotspot). Internet is optional. */
+    private boolean online() {
+        ConnectivityManager cm = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+        if (cm == null) return false;
+        NetworkCapabilities nc = cm.getNetworkCapabilities(cm.getActiveNetwork());
+        return nc != null && nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+    }
+
+    private Intent offlineNav() {
+        for (String pkg : OFFLINE_NAV) {
+            Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
+            if (i != null) return i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        }
+        return null;
+    }
+
+    /** Waze needs internet to search and route; without it, an offline maps app if there is one. */
+    private void openNavigation() {
+        boolean waze = exists(WAZE), net = online();
+        Intent offline = offlineNav();
+        if (waze && net) { launch(WAZE); return; }
+        if (offline != null) {
+            try { startActivity(offline); return; } catch (ActivityNotFoundException | SecurityException ignored) { }
+        }
+        if (waze) {
+            launch(WAZE);
+            Toast.makeText(this, "Sin internet: Waze no puede buscar rutas. Activa el hotspot del teléfono.",
+                    Toast.LENGTH_LONG).show();
+        } else {
+            Toast.makeText(this, "Waze no está instalado", Toast.LENGTH_SHORT).show();
         }
     }
 

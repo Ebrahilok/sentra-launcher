@@ -33,7 +33,7 @@
 6. Los contratos con las apps del estéreo (§5 de especificaciones) no se cambian a ciegas: se prueba en el carro y se anota el resultado.
 7. **No mandar a la radio `xy.android.fm_scan_next` ni `xy.android.key.scan`**: borran las estaciones guardadas.
 8. No usar negro puro de fondo: la pantalla se tiene que leer con sol directo.
-9. El estéreo **nunca tiene internet**: todo tiene que funcionar sin conexión. La navegación es cosa de Android Auto.
+9. El internet del estéreo es **opcional**: todo tiene que funcionar sin conexión; lo que use internet es un extra. No se usa Android Auto: la navegación es Waze (con internet) o mapas sin conexión.
 
 ## Antes de empezar
 
@@ -94,3 +94,7 @@ Si se puede manejar sin mirar la pantalla más de un segundo, está bien hecho.
 ### 2026-12-03 (noche 2)
 - **Hecho hoy:** Spotify ya no se pausa solo (la app de BT para al teléfono si suena sin foco de audio y suelta el foco en cada pausa; ver §5.1). Botón de pausa por `MA` directo. Pantalla de llamada propia (`CallScreen.java`) encima de la de fábrica, con contactos guardados en el estéreo. Se confirmó que el módulo no da portada ni playlists.
 - **Siguiente acción:** instalar, dar `appops SYSTEM_ALERT_WINDOW`, probar pausa/reanudar con Spotify y la pantalla de llamada (vista previa y llamada real).
+
+### 2026-12-05
+- **Hecho hoy:** se deja de usar Android Auto. El mapa y el nuevo botón Waze del dock abren Waze con internet y una app de mapas sin conexión (Organic Maps / OsmAnd) cuando no hay internet; el internet queda como opcional. Compilado solo en GitHub Actions (sin SDK en esta PC), no instalado.
+- **Siguiente acción:** apagar el Android Auto automático en el teléfono, instalar Organic Maps en el estéreo con el mapa de Sinaloa, instalar el APK y probar el mapa con y sin hotspot.

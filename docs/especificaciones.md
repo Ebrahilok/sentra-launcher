@@ -29,13 +29,19 @@ Diseñada para 1280 × 720; todas las medidas pasan por `px()`, que escala si la
 │ ┌ velocidad + brújula ┐ ┌ mapa ──────┐ ┌ reproductor ──────┐ │
 │ │                     │ │            │ │ Bluetooth Radio USB│ │
 │ └─────────────────────┘ └────────────┘ └───────────────────┘ │
-│ [Android Auto] [CarPlay] [Teléfono] [Radio] [USB] [Apps]       │
+│ [Waze] [CarPlay] [Teléfono] [Radio] [USB] [Apps]               │
 └──────────────────────────────────────────────────────────────┘
 ```
 
 - **Temas** (`Theme.java`): día (perla `#F4F0E9`, texto `#14110D`, dorado `#946F2E`) y noche (grafito `#1C1C20`, texto `#F6F2EA`, dorado `#D4AF6A`). Automático: día de 7:00 a 19:00. El modo se guarda en `SharedPreferences("ui").mode` (0 automático, 1 día, 2 noche).
 - **Regla de diseño:** el fondo nunca es negro puro y el texto tiene contraste alto, porque la pantalla debe leerse con sol directo.
-- **El estéreo nunca tiene internet**: solo se conecta el teléfono por Bluetooth, y la navegación (Waze/Maps) corre en el teléfono a través de **Android Auto**. Por eso el mapa abre Android Auto y no hay Waze en el dock. Todo lo del launcher debe funcionar sin internet.
+- **Ya no se usa Android Auto** (decidido el 05/12). La navegación corre **en el estéreo**.
+- **El internet es opcional, nunca obligatorio**: a veces el estéreo tiene internet por el hotspot del teléfono y a veces no (el teléfono se apaga o se queda en casa). Todo lo del launcher debe funcionar sin internet; lo que use internet es un extra.
+- El mapa y el botón **Waze** del dock llaman `openNavigation()`:
+  1. Con internet (red `VALIDATED`) → **Waze** (`com.waze`).
+  2. Sin internet → app de mapas sin conexión si está instalada (`app.organicmaps`, luego `net.osmand`).
+  3. Sin internet y sin esa app → Waze de todos modos, con aviso: **Waze no busca ni calcula rutas sin datos** (solo sigue una ruta ya calculada si se pierde la señal a medio camino).
+- El Android Auto automático se apaga **en el teléfono**, no en el estéreo: ZLink (`com.zjinnova.zlink`) se queda instalado porque también es CarPlay.
 - Google Maps tampoco abre en el estéreo.
 - Se probó poner una foto del carro (barra superior y tarjeta del reproductor) y se quitó: rompía la estética.
 
