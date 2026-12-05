@@ -201,6 +201,20 @@ public class MainActivity extends Activity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         if (intent.getBooleanExtra("keepSheet", false)) return; // coming back after opening the radio
+        // module probe: adb shell am start ... --es btProbe "30" or "23|AABBCCDDEEFF" or "57|AABBCCDDEEFF|ATZ\r"
+        String probe = intent.getStringExtra("btProbe");
+        if (probe != null && btLink != null) {
+            String[] p = probe.replace("\\r", "\r").replace("\\n", "\n").split("\\|", -1);
+            btLink.raw(Integer.parseInt(p[0]), java.util.Arrays.copyOfRange(p, 1, p.length));
+            return;
+        }
+        // OBD reader address for the head unit's own Bluetooth (never in the repo):
+        // adb shell am start -n com.ebrah.sentra/.MainActivity --es obdAddr AABBCCDDEEFF
+        String obdAddr = intent.getStringExtra("obdAddr");
+        if (obdAddr != null) {
+            ObdService.setBlinkAddress(this, obdAddr);
+            return;
+        }
         // look of the call screen without a real call (adb shell am start ... --es callPreview incoming|outgoing|talking)
         String preview = intent.getStringExtra("callPreview");
         if (preview != null && BtLink.calls != null) {

@@ -4,7 +4,8 @@
 - [ ] **Teléfono:** apagar el inicio automático de Android Auto (Ajustes → Dispositivos conectados → Preferencias de conexión → Android Auto).
 - [ ] **Estéreo:** instalar Organic Maps y descargar el mapa de Sinaloa (necesita internet una sola vez).
 - [ ] **Instalar y probar** el mapa y el botón Waze: con hotspot debe abrir Waze; sin internet, Organic Maps.
-- [ ] **Probar el OBD en el carro** (§8): instalar, abrir Motor y ver `adb logcat -s SentraOBD`. Si dice "Bluetooth de Android apagado": probar `adb shell svc bluetooth enable` y revisar que el BT del teléfono (blink) siga funcionando; si se rompe, `adb shell svc bluetooth disable`.
+- [ ] OBD: fijar las respuestas a la ECU del motor (`ATSH7E0`); hoy el RPM alterna entre motor y transmisión.
+- [ ] OBD: probar el consumo y el viaje manejando, y "Borrar códigos" con un código real.
 - [ ] OBD-II sin teléfono (§8): confirmar el modelo del Veepeak. Si es Bluetooth, probar con adb si el Bluetooth de Android del estéreo enciende y lo encuentra, sin romper el BT del teléfono (blink). Si no → comprar lector USB (FTDI/CH340 u OBDLink EX).
 - [ ] **Instalar y probar** (compilado, sin instalar: el estéreo se desconectó): botón de pausa del launcher con `MA` directo, reanudar Spotify desde el teléfono después de una pausa, y la pantalla de llamada propia. Antes: `adb shell appops set com.ebrah.sentra SYSTEM_ALERT_WINDOW allow`. Ver la vista previa (`--es callPreview talking`), luego una llamada real de prueba (el usuario autorizó llamar a Yilma).
 - [ ] Confirmar en el carro `onHfpLocal`/`onHfpRemote` y el orden de `onPhoneBook` (§5.1).

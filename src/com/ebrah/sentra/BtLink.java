@@ -29,7 +29,8 @@ final class BtLink {
     private static final int CB_MUSIC_PLAYING = 15, CB_MUSIC_STOPPED = 16, CB_MUSIC_INFO = 41;
     // phone calls (transaction numbers from IGocsdkCallback$Stub$Proxy / IGocsdkService$Stub$Proxy in CHQbt.apk)
     private static final int CB_CALL_SUCCEED = 4, CB_INCOMING = 5, CB_HANG_UP = 6, CB_TALKING = 7,
-            CB_HFP_LOCAL = 10, CB_HFP_REMOTE = 11, CB_OUTGOING_OR_TALKING = 42, CB_PHONE_BOOK = 30, CB_PHONE_BOOK_DONE = 32;
+            CB_HFP_LOCAL = 10, CB_HFP_REMOTE = 11, CB_OUTGOING_OR_TALKING = 42, CB_PHONE_BOOK = 30, CB_PHONE_BOOK_DONE = 32,
+            CB_DISCOVERY = 36, CB_DISCOVERY_DONE = 37;
     private static final int TX_ANSWER = 33, TX_HANG_UP = 34, TX_DIAL = 35, TX_DTMF = 36,
             TX_TRANSFER = 37, TX_TRANSFER_BACK = 38, TX_PHONE_BOOK = 41;
 
@@ -88,6 +89,11 @@ final class BtLink {
                 main.post(() -> Contacts.add(ctx, a, b));
             } else if (code == CB_PHONE_BOOK_DONE) {
                 main.post(() -> Contacts.done(ctx));
+            } else if (code == CB_DISCOVERY) {
+                data.enforceInterface(CB);
+                Log.i(TAG, "onDiscovery " + data.readString() + " | " + data.readString());
+            } else if (code == CB_DISCOVERY_DONE) {
+                Log.i(TAG, "onDiscoveryDone");
             }
             if (reply != null) reply.writeNoException();
             return true;
@@ -151,6 +157,12 @@ final class BtLink {
     void dtmf(char key) { callWith(TX_DTMF, d -> d.writeInt(key)); }
     /** Downloads the phone's contacts again; they arrive in onPhoneBook (see Contacts). */
     void phoneBook() { call(TX_PHONE_BOOK, false); }
+
+    /** Raw service call with String arguments (adb probe, see MainActivity "btProbe"). */
+    void raw(int code, String... args) {
+        Log.i(TAG, "probe call " + code + " " + java.util.Arrays.toString(args));
+        callWith(code, d -> { for (String a : args) d.writeString(a); });
+    }
 
     /** Music command straight to the module (TX_NEXT, TX_PREVIOUS, TX_PLAY_PAUSE). */
     void music(int tx) { call(tx, false); }

@@ -69,7 +69,11 @@ public final class CarAudio {
         // blinkService stops the phone ("MB") if it starts playing while the BT app lacks audio focus: ask first
         focusedPkg = BT_PKG;
         btFocus(c);
-        new Handler(Looper.getMainLooper()).postDelayed(() -> toggle(c, "xy.android.bt.forceplay"), 300);
+        // MA is a toggle: once focus is held the phone often resumes by itself, and a blind MA would pause it again
+        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            if (btPlaying) android.util.Log.i("SentraBT", "already playing again: no toggle");
+            else toggle(c, "xy.android.bt.forceplay");
+        }, 300);
     }
     public static void btPause(Context c) {
         if (btTitle == null || !btPlaying) return;

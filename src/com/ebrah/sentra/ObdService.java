@@ -27,6 +27,8 @@ import android.content.pm.PackageManager;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
+import android.net.LocalSocket;
+import android.net.LocalSocketAddress;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
@@ -41,6 +43,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.Socket;
+import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -126,6 +129,18 @@ public final class ObdService extends Service {
     static void clearCodes(Context c) { request(c, CLEAR); }
     static void rescan(Context c) { request(c, RESCAN); }
     static Data last() { return new Data(latest); }
+
+    static void setBlinkAddress(Context c, String addr) {
+        String normalized = addr == null ? "" : addr.replace(":", "").replace("-", "")
+                .toUpperCase(Locale.ROOT);
+        if (!normalized.isEmpty() && !normalized.matches("[0-9A-F]{12}")) {
+            throw new IllegalArgumentException("Dirección blink inválida");
+        }
+        SharedPreferences preferences = c.getSharedPreferences(PREFS, MODE_PRIVATE);
+        if (normalized.isEmpty()) preferences.edit().remove("blinkAddr").apply();
+        else preferences.edit().putString("blinkAddr", normalized).apply();
+        rescan(c);
+    }
 
     static void setListener(Listener l) {
         listener = l;
@@ -407,11 +422,21 @@ public final class ObdService extends Service {
 
     private Reader findReader(int attempt, boolean batteryStandby) throws InterruptedException {
         String mode = prefs.getString("mode", "auto");
-        boolean bt = !"ble".equals(mode) && !"wifi".equals(mode);
-        boolean ble = !"bt".equals(mode) && !"wifi".equals(mode);
-        boolean wifi = !"bt".equals(mode) && !"ble".equals(mode);
-        BluetoothAdapter adapter = null;
+        String blinkAddress = prefs.getString("blinkAddr", "");
+        boolean blink = "blink".equals(mode) || ("auto".equals(mode) && !blinkAddress.isEmpty());
+        boolean bt = !"ble".equals(mode) && !"wifi".equals(mode) && !"blink".equals(mode);
+        boolean ble = !"bt".equals(mode) && !"wifi".equals(mode) && !"blink".equals(mode);
+        boolean wifi = !"bt".equals(mode) && !"ble".equals(mode) && !"blink".equals(mode);
         String problem = "Lector no encontrado";
+        boolean blinkAttempted = false;
+        if (blink && !blinkAddress.isEmpty() && current(attempt)) {
+            blinkAttempted = true;
+            Reader blinkReader = tryReader(attempt, "blink", blinkAddress, null,
+                    new HashSet<>(), batteryStandby);
+            if (blinkReader != null) return blinkReader;
+            problem = "Lector no responde";
+        }
+        BluetoothAdapter adapter = null;
         if (bt || ble) {
             try {
                 BluetoothManager manager = getSystemService(BluetoothManager.class);
@@ -429,6 +454,10 @@ public final class ObdService extends Service {
             }
         }
 
+        if (blink && "blink".equals(mode)) {
+            show(attempt, problem);
+            return null;
+        }
         String remembered = prefs.getString("addr", "");
         String transport = prefs.getString("transport", "");
         Set<String> attempted = new HashSet<>();
@@ -474,6 +503,10 @@ public final class ObdService extends Service {
             reader = tryReader(attempt, "wifi", WIFI_HOST, null, attempted, batteryStandby);
             if (reader != null) return reader;
         }
+        if (blinkAttempted && (BT_OFF.equals(problem)
+                || "Bluetooth de Android no disponible".equals(problem))) {
+            problem = "Lector no responde";
+        }
         show(attempt, problem);
         return null;
     }
@@ -499,6 +532,9 @@ public final class ObdService extends Service {
                     ble.open(this, device);
                     link = ble;
                     break;
+                case "blink":
+                    link = openBlink(attempt, address);
+                    break;
                 default:
                     link = openWifi(attempt);
                     break;
@@ -512,16 +548,78 @@ public final class ObdService extends Service {
             byte[] firstMap = initialize(link);
             synchronized (gate) {
                 if (!current(attempt)) return null;
-                prefs.edit().putString("addr", address).putString("transport", transport).apply();
+                if ("blink".equals(transport)) {
+                    prefs.edit().putString("transport", transport).apply();
+                } else {
+                    prefs.edit().putString("addr", address).putString("transport", transport).apply();
+                }
                 ready = link;
             }
             return new Reader(link, transport, firstMap, -1);
         } catch (InterruptedException e) {
             throw e;
         } catch (Exception e) {
-            Log.d(TAG, "Reader attempt failed (" + transport + ")", e);
+            Log.d(TAG, "Reader attempt failed (" + transport + "/" + address + "): " + e, e);
             release(attempt);
             return null;
+        }
+    }
+
+    private Link openBlink(int attempt, String address) throws IOException, InterruptedException {
+        Log.d(TAG, "Opening blink socket for " + address);
+        LocalSocket socket = new LocalSocket();
+        attach(attempt, socket);
+        try {
+            socket.connect(new LocalSocketAddress("/dev/socket/goc_spp",
+                    LocalSocketAddress.Namespace.FILESYSTEM));
+            InputStream input = socket.getInputStream();
+            OutputStream output = socket.getOutputStream();
+            output.write(address.getBytes(StandardCharsets.US_ASCII));
+            output.flush();
+            Thread.sleep(1500);
+            socket.setSoTimeout(4000);
+            long deadline = SystemClock.elapsedRealtime() + 20000;
+            while (current(attempt) && SystemClock.elapsedRealtime() < deadline) {
+                socket.setSoTimeout((int) Math.min(4000, deadline - SystemClock.elapsedRealtime()));
+                StringBuilder raw = new StringBuilder();
+                Log.d(TAG, "blink >> ATZ");
+                output.write("ATZ\r".getBytes(StandardCharsets.US_ASCII));
+                output.flush();
+                try {
+                    while (raw.length() < MAX_RESPONSE) {
+                        int value = input.read();
+                        if (value < 0) throw new IOException("blink socket ended");
+                        raw.append((char) value);
+                        if (value == '>') break;
+                    }
+                    if (raw.length() > 0 && raw.charAt(raw.length() - 1) == '>') {
+                        logRaw("blink << ", raw);
+                        socket.setSoTimeout(0);
+                        return new SerialLink(socket, input, output);
+                    }
+                    throw new IOException("blink response too long without prompt");
+                } catch (SocketTimeoutException e) {
+                    logRaw("blink << ", raw);
+                    Log.d(TAG, "blink ATZ timed out; retrying until 20 s");
+                } catch (IOException e) {
+                    logRaw("blink << ", raw);
+                    String message = e.getMessage();
+                    if (message == null || (!message.contains("Try again") && !message.contains("EAGAIN"))) {
+                        throw e;
+                    }
+                    Log.d(TAG, "blink ATZ timed out; retrying until 20 s", e);
+                }
+            }
+            throw new IOException(current(attempt) ? "blink prompt timeout after 20 s" : "blink attempt cancelled");
+        } catch (IOException | InterruptedException | RuntimeException e) {
+            closeQuietly(socket);
+            throw e;
+        }
+    }
+
+    private static void logRaw(String prefix, CharSequence raw) {
+        for (int offset = 0; offset < raw.length(); offset += 1500) {
+            Log.d(TAG, prefix + raw.subSequence(offset, Math.min(offset + 1500, raw.length())));
         }
     }
 
@@ -964,7 +1062,8 @@ public final class ObdService extends Service {
             firstMap = reader.firstMap;
             data.connected = true;
             data.transport = reader.transport;
-            String label = "wifi".equals(reader.transport) ? "Wi-Fi"
+            String label = "blink".equals(reader.transport) ? "estéreo"
+                    : "wifi".equals(reader.transport) ? "Wi-Fi"
                     : reader.transport.toUpperCase(Locale.ROOT);
             connectedStatus = "Conectado (" + label + ")";
             data.status = connectedStatus;

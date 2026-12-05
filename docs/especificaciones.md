@@ -92,6 +92,7 @@ Comportamiento de `blinkService` (leído del código, 03/12):
 - Si el teléfono empieza a sonar y la app de BT **no tiene el foco**, a los 100 ms manda `MB` y **lo para**. Por eso Spotify se pausaba solo.
 - En cada pausa del teléfono **suelta el foco** (`continueFlag`, siempre activo). La siguiente vez que suene, hay que volver a pedirlo.
 - `xy.android.bt.forcepause` solo actúa si `blink_a2dp_status == 3`; `forceplay` es el mismo `MA`. El launcher usa `MA` directo por `BtLink` (igual que el volante).
+- Cuando la app de BT para al teléfono por falta de foco y el launcher pide el foco, **el teléfono se reanuda solo** (~150 ms). Como `MA` alterna, mandarlo después lo volvía a pausar (visto en el carro el 05/12: `play_status=1` y `toggle MA` 150 ms después → pausa). El launcher ahora solo manda `MA` si a los 300 ms sigue sin sonar.
 
 **Llamadas por `blinkService`** (números de transacción de la AIDL):
 
@@ -131,6 +132,20 @@ Comportamiento de `blinkService` (leído del código, 03/12):
 
 Prioridad: app con sesión reproduciendo → Bluetooth reproduciendo → radio encendida → sesión en pausa → nada.
 
+### 5.5 Cómo llega el estéreo al lector OBD (probado 05/12)
+
+- El Bluetooth lo maneja el proceso nativo `/system/bin/blink` (pila propia sobre el chip Qualcomm; la pila de Android está apagada y `svc bluetooth enable` no funciona). Su registro sale con la etiqueta `blink`.
+- `blink` tiene modo OBD propio, pero solo se activa con dispositivos que se llamen `OBDII`. El Veepeak se anuncia como `VEEPEAK`.
+- Comandos por el puerto serie (`AT#` + código + `\r\n`): `SD` buscar (resultados en el registro: `SD_SEARCH_RESULT_IND ... name(VEEPEAK)`), `MN<pin>` cambiar PIN, `SP<dirección>` conectar SPP, `SG<hex>` mandar datos.
+- `blinkService.connectSpp(dir)` **ignora la dirección** (manda solo `SP`). Para mandar cualquier comando se usa `sppSendData` (#57), que escribe `AT#SG` + texto: con `\r\nAT#SP<dir>` dentro del texto se manda el comando completo.
+- `SG` pide los datos **en hexadecimal**, de largo par, sin índice: `ATZ\r` = `41545A0D`.
+- `SG` manda al **último SPP que se conectó**. El teléfono reconecta su SPP de CarPlay inalámbrico cada ~12 s y se queda con ese lugar: los datos de prueba le llegaron al teléfono y le cortaron el audio y la llamada (se recuperó con `connectLast`, #18). Falta resolver esto antes de seguir.
+- Los datos que llegan de un SPP se pasan como hexadecimal a `blinkService` (aparecen en `Rx-->data-->`). Hay además un socket `/dev/socket/goc_spp` (permisos 666, SELinux permisivo) cuyo protocolo no se ha confirmado.
+- Emparejado probado: el Veepeak quedó en la lista (`addr9`) con PIN `1234`. El PIN del estéreo quedó en `1234` (antes `0000`).
+- **Lo que funciona: el socket `/dev/socket/goc_spp`.** El cliente escribe primero la dirección del lector (12 hex, sin `:` ni `\r`); `blink` conecta el SPP y desde ahí todo pasa crudo al ELM327 y de regreso. Cerrar el socket desconecta. `ObdService` lo usa como transporte `blink` (§8). La dirección se guarda en el estéreo con `adb shell am start -n com.ebrah.sentra/.MainActivity --es obdAddr <dirección>` (nunca en el repo).
+- Probado en el carro el 05/12 con el motor encendido: RPM, temperatura, batería, MAF, carga, acelerador, gasolina y `03` (sin códigos). Responden dos ECU (motor y transmisión); para RPM cada una da su valor, así que falta fijar `ATSH7E0`.
+- El módulo **no tiene** descarga de portadas (sin BIP/cover art en `blink`): la portada de Spotify por Bluetooth no es posible con esta pila.
+
 ## 6. Apps de fábrica quitadas
 
 Quitadas solo para el usuario 0 (se recuperan con `adb shell cmd package install-existing <paquete>`):
@@ -143,7 +158,7 @@ Candidatas que no se han quitado: `com.xyauto.android.autotest`, `com.xygala.sdm
 
 No se guardan datos personales en el repo (placa, direcciones, ubicación). Las capturas del README no muestran la ubicación.
 
-## 8. OBD-II (plan, sin probar)
+## 8. OBD-II (funciona por el socket de `blink`, §5.5)
 
 Revisado con Codex el 05/12 (`docs/encargos-codex/revision-navegacion-obd.md`). Nada de esto se ha probado en el carro.
 
