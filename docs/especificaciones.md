@@ -139,6 +139,10 @@ Quitadas solo para el usuario 0 (se recuperan con `adb shell cmd package install
 
 Candidatas que no se han quitado: `com.xyauto.android.autotest`, `com.xygala.sdmlogger`, `com.acloud.xy.search`, `com.bumblebee.remindeasy`, `com.example.tmedia`, `com.google.android.googlequicksearchbox`, `com.android.quicksearchbox`, `com.acloud.stub.logoselector`.
 
+## 7. Datos personales
+
+No se guardan datos personales en el repo (placa, direcciones, ubicación). Las capturas del README no muestran la ubicación.
+
 ## 8. OBD-II (plan, sin probar)
 
 Revisado con Codex el 05/12 (`docs/encargos-codex/revision-navegacion-obd.md`). Nada de esto se ha probado en el carro.
@@ -156,7 +160,3 @@ Revisado con Codex el 05/12 (`docs/encargos-codex/revision-navegacion-obd.md`). 
   - Consumo: PID `01 5E` si la ECU lo da. Si no, por MAF: `01 10`, `MAF[g/s] = (256·A+B)/100` y `L/h ≈ 0.329 × MAF` (AFR 14.7, 745 g/L). Se muestra como estimado.
   - Además: RPM, refrigerante, carga, voltaje (`AT RV`, medido en el lector) y códigos (`03`).
 - **Temperatura del CVT:** sin confirmar la dirección CAN ni el PID. Hay que validarla contra CONSULT → TRANSMISSION → Data Monitor → FLUID TEMP del manual de servicio.
-
-## 7. Datos personales
-
-No se guardan datos personales en el repo (placa, direcciones, ubicación). Las capturas del README no muestran la ubicación.
