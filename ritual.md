@@ -45,6 +45,8 @@
     - **Desde la PC Linux (archpc)** `cx` solo tiene `ask/new/read/status` (sin `wt` ni `uso`). Ahí Codex escribe con `codex exec -s workspace-write -C <copia del repo> "Lee docs/encargos-codex/<tarea>.md y haz exactamente lo que pide." < /dev/null` (sin `< /dev/null` se queda esperando; `--full-auto` ya no existe). Cuenta de Codex: **Cody** (Plus). Si sale `401 Unauthorized`: `codex login`.
 11. **Nunca mandar al módulo Bluetooth `restBluetooth` (#4 de `blinkService`, serie `AT#CZ`) ni `deletePair`**: `AT#CZ` no reinicia, **borra todos los emparejamientos** (pasó el 05/12: se perdieron el POCO F7 y 8 teléfonos más). Antes de cualquier comando raro al módulo, respaldar `/data/blink/bt_conf.ini` y `/data/blink/sc_db.db` (se pueden leer sin root) con `adb pull`.
 12. **No mandar datos por `AT#SG` (sppSendData) a ciegas**: van al SPP de CarPlay del teléfono y le cortan el audio y las llamadas. El OBD va solo por el socket `/dev/socket/goc_spp` (§5.5).
+13. **zlink → Configuración → "Conexión de fondo" debe estar encendida** (y reiniciar el estéreo si se cambia). Sin ella, el SPP que el teléfono abre cada 12 s se queda con el canal del OBD y el lector no responde (05/12).
+14. Los commits van sin `Co-Authored-By` ni menciones de Claude (pedido del dueño, 05/12).
 
 ## Antes de empezar
 
@@ -134,3 +136,4 @@ Si se puede manejar sin mirar la pantalla más de un segundo, está bien hecho.
 - **Siguiente acción:** volver a emparejar el POCO F7 (en el teléfono: Olvidar el carro; luego el estéreo lo llama con `--es btProbe '57|\r\nAT#CC<dirección del teléfono>|'` y se acepta en el teléfono; PIN 1234) y confirmar que salen título y play/pausa (`adb logcat -s blink | grep avrcp` debe decir `avrcp(1)`). Después revisar, compilar e instalar el encargo de portada y servicio.
 - **Después (mismo día):** POCO F7 re-emparejado, `avrcp(1)` y la tarjeta muestra la canción. Encargo de Codex revisado (bien; solo se protegió `unregisterReceiver`), compilado, instalado y en `main`. La pastilla de arriba muestra el km/l **del motor** cuando el OBD está conectado (ahora / promedio del viaje); sin OBD sigue el cálculo por tanque. Se cerró Android Auto (`com.zjinnova.zlink`) en el estéreo y entonces el SPP del teléfono le gana el canal al OBD.
 - **Siguiente acción:** apagar Android Auto inalámbrico en el teléfono, reabrir Motor y confirmar km/l en la pastilla; con internet, confirmar que sale la portada; escribir el kilometraje del tablero en Motor → Servicio.
+- **Cierre:** OBD y música del teléfono funcionando juntos otra vez (regla 13). Se quitó a Claude de los commits del día (historia reescrita y etiquetas `build-14`…`build-19` movidas; el código no cambió).
