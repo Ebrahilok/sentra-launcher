@@ -4,9 +4,10 @@
 - [ ] **Teléfono:** apagar el inicio automático de Android Auto (Ajustes → Dispositivos conectados → Preferencias de conexión → Android Auto).
 - [ ] **Estéreo:** instalar Organic Maps y descargar el mapa de Sinaloa (necesita internet una sola vez).
 - [ ] **Instalar y probar** el mapa y el botón Waze: con hotspot debe abrir Waze; sin internet, Organic Maps.
-- [ ] OBD: fijar las respuestas a la ECU del motor (`ATSH7E0`); hoy el RPM alterna entre motor y transmisión.
+- [ ] OBD: probar en el carro el filtro `ATSH7E0`/`ATCRA7E8` y la lectura de códigos `03`, `07` y `0A`.
+- [ ] Completar el encargo del escáner de módulos: descubrimiento, UDS/KWP, informe, monitores, cuadro congelado e interfaz; todavía no están implementados.
 - [ ] OBD: probar el consumo y el viaje manejando, y "Borrar códigos" con un código real.
-- [x] **OBD + teléfono a la vez** (05/12): se arregló encendiendo en zlink (botón CarPlay → engrane) **"Conexión de fondo"** y reiniciando el estéreo. Con eso `blink` vuelve a marcar el SPP del teléfono como CarPlay (`carplaystate(2)`) y el socket `goc_spp` llama al Veepeak. Si se apaga esa opción, el OBD deja de funcionar con el teléfono conectado.
+- [ ] **OBD + teléfono a la vez:** en el teléfono, olvidar el carro en Android Auto y apagar "Agregar autos nuevos"; luego confirmar que el OBD contesta con el teléfono conectado (regla 13). "Conexión de fondo" de zlink funciona pero vuelve loco al teléfono: queda apagada.
 - [x] **Re-emparejar el POCO F7** (los emparejamientos se borraron el 05/12) y confirmar `avrcp(1)`: título, artista y play/pausa en la tarjeta.
 - [ ] **Revisar, compilar e instalar** el encargo de Codex `portada-y-servicio` (portada por internet con caché + aviso de servicio). Pedir el kilometraje del tablero al dueño para el primer uso.
 - [ ] ABS/VDC: C1103 y C1104 activos (sensores de rueda delanteros). Revisión en taller: conector del módulo ABS, arnés y tierra; luego `19 02 FF` en `740` para confirmar.

@@ -45,7 +45,7 @@
     - **Desde la PC Linux (archpc)** `cx` solo tiene `ask/new/read/status` (sin `wt` ni `uso`). Ahí Codex escribe con `codex exec -s workspace-write -C <copia del repo> "Lee docs/encargos-codex/<tarea>.md y haz exactamente lo que pide." < /dev/null` (sin `< /dev/null` se queda esperando; `--full-auto` ya no existe). Cuenta de Codex: **Cody** (Plus). Si sale `401 Unauthorized`: `codex login`.
 11. **Nunca mandar al módulo Bluetooth `restBluetooth` (#4 de `blinkService`, serie `AT#CZ`) ni `deletePair`**: `AT#CZ` no reinicia, **borra todos los emparejamientos** (pasó el 05/12: se perdieron el POCO F7 y 8 teléfonos más). Antes de cualquier comando raro al módulo, respaldar `/data/blink/bt_conf.ini` y `/data/blink/sc_db.db` (se pueden leer sin root) con `adb pull`.
 12. **No mandar datos por `AT#SG` (sppSendData) a ciegas**: van al SPP de CarPlay del teléfono y le cortan el audio y las llamadas. El OBD va solo por el socket `/dev/socket/goc_spp` (§5.5).
-13. **zlink → Configuración → "Conexión de fondo" debe estar encendida** (y reiniciar el estéreo si se cambia). Sin ella, el SPP que el teléfono abre cada 12 s se queda con el canal del OBD y el lector no responde (05/12).
+13. **OBD + teléfono:** el SPP que el teléfono abre cada 12 s para Android Auto inalámbrico le gana el canal al OBD. La solución es que el **teléfono** no use Android Auto con el carro (olvidar el carro en Android Auto y apagar "Agregar autos nuevos"). **No** encender "Conexión de fondo" de zlink: aparta ese SPP, pero el estéreo se pone a buscar al teléfono para Android Auto, zlink se abre solo en la pantalla y el teléfono se vuelve loco (05/12).
 14. Los commits van sin `Co-Authored-By` ni menciones de Claude (pedido del dueño, 05/12).
 
 ## Antes de empezar
