@@ -110,6 +110,11 @@ public class MainActivity extends Activity {
     private ImageView sArt;
     private BarView sScale;
     private android.content.BroadcastReceiver btReceiver;
+    private final android.content.BroadcastReceiver companionArtReceiver = new android.content.BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            if (btArt == null) onAudioChanged();
+        }
+    };
     private BtLink btLink;
     private android.content.BroadcastReceiver wheelReceiver;
     private int btAsk; // ticks until the next song-info request
@@ -144,6 +149,8 @@ public class MainActivity extends Activity {
             requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION}, 1);
         }
         TripService.start(this);
+        CompanionServer.start(this);
+        registerReceiver(companionArtReceiver, new android.content.IntentFilter("com.ebrah.sentra.COMPANION_ART"));
         try { ObdService.start(this); } catch (RuntimeException e) { /* the launcher must never fall over */ }
         btReceiver = CarAudio.registerBt(this, this::onAudioChanged);
         btLink = new BtLink(this, (title, artist, album, totalMs) -> {
@@ -182,6 +189,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        try { unregisterReceiver(companionArtReceiver); } catch (Exception ignored) { }
         try { unregisterReceiver(btReceiver); } catch (Exception ignored) { }
         try { unregisterReceiver(wheelReceiver); } catch (Exception ignored) { }
         try { unregisterReceiver(screenReceiver); } catch (Exception ignored) { }
@@ -1179,13 +1187,21 @@ public class MainActivity extends Activity {
         if (report == null) { col.addView(text("Todavía no hay un informe guardado.", 18, t.muted, "sans-serif")); return; }
         TextView date = text("Informe: " + java.text.DateFormat.getDateTimeInstance().format(new java.util.Date(report.date)), 16, t.muted, "sans-serif");
         date.setPadding(0, px(16), 0, px(8)); col.addView(date);
+        int silent = 0; boolean engine = false;
+        for (CarScan.Module module : report.modules) { if (!module.answered) silent++; else if (module.id == 0x7e0) engine = true; }
+        if (!engine) {
+            TextView hint = text("El motor no contestó: pon la llave en ON (o arranca) para escanear motor, transmisión y ABS.", 17, t.warn, "sans-serif-medium");
+            hint.setPadding(0, 0, 0, px(8)); col.addView(hint);
+        }
         for (CarScan.Module module : report.modules) {
+            if (!module.answered) continue;
             String summary = !module.answered ? "no contestó" : !module.note.isEmpty() && module.codes.isEmpty() ? "lectura incompleta" : module.codes.isEmpty() ? "✔ sin códigos" : "⚠ " + module.codes.size() + " códigos";
             TextView row = text(module.name() + " · " + summary, 20, module.codes.isEmpty() ? t.text : t.warn, "sans-serif-medium");
             row.setPadding(px(12), px(14), px(12), px(14)); row.setBackgroundColor(t.halo);
             row.setOnClickListener(v -> showDiagnosticModule(module));
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.bottomMargin = px(5); col.addView(row, lp);
         }
+        if (silent > 0) col.addView(text(silent + " direcciones sin módulo o apagadas", 15, t.muted, "sans-serif"));
         TextView heading = text("Motor · monitores de preparación", 22, t.text, "serif"); heading.setPadding(0, px(18), 0, px(5)); col.addView(heading);
         col.addView(text(report.monitors, 17, t.text, "sans-serif"));
         TextView freeze = text("Cuadro congelado", 22, t.text, "serif"); freeze.setPadding(0, px(18), 0, px(5)); col.addView(freeze);
@@ -1826,6 +1842,7 @@ public class MainActivity extends Activity {
                 if (!isDestroyed() && key.equals(btArtKey)) btArtRequested = "";
             });
         }
+        if (btArt == null && !btArtKey.isEmpty()) btArt = ArtCache.get(this, btArtArtist, btArtTitle);
         return btArt;
     }
 
@@ -1854,7 +1871,12 @@ public class MainActivity extends Activity {
             mArtist.setText(sub);
             showArtwork(mArt, bluetoothArtwork());
             long el = CarAudio.btElapsedMs();
-            int total = CarAudio.btTotalMs;
+            long total = CarAudio.btTotalMs;
+            CompanionServer.Snapshot phone = CompanionServer.current(CarAudio.btArtist, CarAudio.btTitle);
+            if (phone != null) {
+                el = phone.position + (phone.playing ? android.os.SystemClock.elapsedRealtime() - phone.arrived : 0);
+                total = phone.duration;
+            }
             if (total > 0 && el > total) el = total;
             mBar.setFraction(total > 0 && el >= 0 ? el / (float) total : 0f);
             mElapsed.setText(el < 0 ? "" : fmt(el));

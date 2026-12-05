@@ -10,7 +10,7 @@ y **no se puede encender** (`svc bluetooth enable` se mata; el chip lo usa el pr
 Probado en el carro el 05/12: el Veepeak sí funciona a través del socket local de `blink`:
 
 ```
-adb shell "(printf '661E870564C9'; sleep 12; printf 'ATZ\r'; sleep 3; printf '010C\r'; sleep 3) | nc -U /dev/socket/goc_spp"
+adb shell "(printf 'AABBCCDDEEFF'; sleep 12; printf 'ATZ\r'; sleep 3; printf '010C\r'; sleep 3) | nc -U /dev/socket/goc_spp"
 → "ATZ\r\r\rELM327 v2.2\r\r>" ... "41 0C 00 00 \r\r>"
 ```
 
@@ -18,7 +18,7 @@ Protocolo del socket (`/dev/socket/goc_spp`, socket Unix de tipo stream, namespa
 SELinux permisivo):
 1. Se conecta un cliente.
 2. **Lo primero que escribe el cliente es la dirección** del lector: 12 dígitos hex en mayúsculas, sin `:`
-   y sin `\r` (ej. `661E870564C9`). `blink` entonces conecta el SPP a ese aparato (tarda de 1 a ~10 s; el
+   y sin `\r` (ej. `AABBCCDDEEFF`). `blink` entonces conecta el SPP a ese aparato (tarda de 1 a ~10 s; el
    lector ya está emparejado con PIN 1234).
 3. Después, todo lo que se escribe va crudo al ELM327 y todo lo que responde el ELM llega crudo por el socket.
    Lo que se escriba antes de que el SPP quede conectado, `blink` lo guarda o lo tira (no confiar en eso).

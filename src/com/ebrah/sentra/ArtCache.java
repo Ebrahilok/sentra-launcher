@@ -91,6 +91,25 @@ final class ArtCache {
         return bitmap;
     }
 
+    static synchronized void put(Context c, String artist, String title, byte[] jpeg) throws IOException {
+        String k = key(artist, title);
+        if (k.isEmpty() || jpeg == null || jpeg.length > MAX_BYTES) throw new IOException("portada inválida");
+        Bitmap bitmap = decode(jpeg);
+        File target = file(c, k);
+        File dir = target.getParentFile();
+        if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("caché no disponible");
+        File temp = File.createTempFile("received-", ".tmp", dir);
+        try {
+            try (FileOutputStream out = new FileOutputStream(temp)) {
+                if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 85, out)) throw new IOException("JPEG inválido");
+            }
+            if (!temp.renameTo(target)) throw new IOException("no se pudo guardar la portada");
+            MEMORY.put(k, bitmap);
+            // Invalidates an in-flight internet lookup so it cannot overwrite the phone image.
+            discardPending();
+        } finally { temp.delete(); }
+    }
+
     static boolean online(Context c) {
         ConnectivityManager cm = c.getSystemService(ConnectivityManager.class);
         if (cm == null) return false;

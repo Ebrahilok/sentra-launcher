@@ -198,8 +198,12 @@ public final class ObdService extends Service {
     private float tripKm, tripL, totalKm, totalL;
     private long lastSeen, lastSave;
 
+    private TripLog tripLog;
+
     @Override public void onCreate() {
         super.onCreate();
+        tripLog = new TripLog(this);
+        tripLog.start(this);
         instance = this;
         try {
             NotificationManager nm = getSystemService(NotificationManager.class);
@@ -258,6 +262,7 @@ public final class ObdService extends Service {
     }
 
     @Override public void onDestroy() {
+        if (tripLog != null) tripLog.stop();
         Closeable old;
         synchronized (gate) {
             stopped = true;

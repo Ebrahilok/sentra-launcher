@@ -1,0 +1,164 @@
+package com.ebrah.sentra.companion;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.Service;
+import android.content.Context;
+import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.media.MediaMetadata;
+import android.media.session.MediaController;
+import android.media.session.PlaybackState;
+import android.net.ConnectivityManager;
+import android.net.LinkProperties;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.net.NetworkRequest;
+import android.net.RouteInfo;
+import android.net.Uri;
+import android.net.wifi.WifiNetworkSpecifier;
+import android.os.Handler;
+import android.os.IBinder;
+import android.os.SystemClock;
+import android.util.Log;
+import org.json.JSONObject;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.Inet4Address;
+import java.net.URL;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+public class CarService extends Service {
+    static final String CONNECT = "connect", DISCONNECT = "disconnect";
+    private static volatile CarService instance;
+    private final Handler handler = new Handler();
+    private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private ConnectivityManager cm; private ConnectivityManager.NetworkCallback callback;
+    private volatile Network network; private volatile String gateway = "192.168.43.1";
+    private final Runnable tick = new Runnable() { public void run() { MediaController c = MusicListener.selected; PlaybackState p = c == null ? null : c.getPlaybackState(); if (p != null && p.getState() == PlaybackState.STATE_PLAYING) send(); handler.postDelayed(this, 5000); } };
+    static void start(Context c, String action) {
+        try { c.startForegroundService(new Intent(c, CarService.class).setAction(action)); }
+        catch (RuntimeException e) { Log.w("SentraCompanion", "No se pudo iniciar la conexión", e); }
+    }
+    static void musicChanged() { CarService s = instance; if (s != null) s.handler.post(s::send); }
+    @Override public void onCreate() {
+        super.onCreate(); instance = this; cm = getSystemService(ConnectivityManager.class);
+        getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel("car", "Conexión al carro", NotificationManager.IMPORTANCE_MIN));
+        foreground("Conectando al carro"); handler.post(tick);
+    }
+    private void foreground(String text) {
+        Notification n = new Notification.Builder(this, "car").setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
+                .setContentTitle(text).setOngoing(true).build(); startForeground(24, n);
+    }
+    @Override public int onStartCommand(Intent i, int flags, int id) {
+        if (i != null && DISCONNECT.equals(i.getAction())) { disconnect(); stopSelf(); }
+        else if (i != null && CONNECT.equals(i.getAction())) connect();
+        return START_NOT_STICKY;
+    }
+    private void connect() {
+        if (callback != null) return;
+        String pass = getSharedPreferences("config", MODE_PRIVATE).getString("password", "");
+        if (pass.length() < 8 || pass.length() > 63) { status("network", "guarda una contraseña WPA2 válida"); stopSelf(); return; }
+        try {
+            WifiNetworkSpecifier spec = new WifiNetworkSpecifier.Builder().setSsid("SentraCarro").setWpa2Passphrase(pass).build();
+            NetworkRequest request = new NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+                    .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).setNetworkSpecifier(spec).build();
+            callback = new ConnectivityManager.NetworkCallback() {
+                @Override public void onAvailable(Network n) { handler.post(() -> { if (callback != this) return; network = n; status("network", "conectada"); foreground("Conectado al carro"); send(); }); }
+                @Override public void onLinkPropertiesChanged(Network n, LinkProperties lp) {
+                    String found = "192.168.43.1";
+                    for (RouteInfo route : lp.getRoutes()) if (route.isDefaultRoute() && route.getGateway() instanceof Inet4Address) { found = route.getGateway().getHostAddress(); break; }
+                    final String address = found; handler.post(() -> { if (callback == this) { gateway = address; if (network != null) send(); } });
+                }
+                @Override public void onLost(Network n) { handler.post(() -> { if (callback == this) { network = null; status("network", "desconectada"); foreground("Buscando al carro"); } }); }
+                @Override public void onUnavailable() { handler.post(() -> { if (callback == this) { disconnect(); status("network", "no disponible o autorización rechazada"); stopSelf(); } }); }
+            };
+            status("network", "solicitando conexión"); cm.requestNetwork(request, callback);
+        } catch (RuntimeException e) { Log.w("SentraCompanion", "No se pudo solicitar Wi-Fi", e); disconnect(); status("network", "revisa Wi-Fi, ubicación y contraseña"); stopSelf(); }
+    }
+    private void disconnect() {
+        network = null; ConnectivityManager.NetworkCallback old = callback; callback = null;
+        if (old != null) try { cm.unregisterNetworkCallback(old); } catch (RuntimeException ignored) { }
+        status("network", "desconectada");
+    }
+    private void status(String key, String value) { getSharedPreferences("status", MODE_PRIVATE).edit().putString(key, value).apply(); }
+    private void send() {
+        final Network n = network; final String host = gateway; final MediaController c = MusicListener.selected;
+        if (n == null || c == null) return;
+        final MediaMetadata m = c.getMetadata(); final PlaybackState state = c.getPlaybackState();
+        if (m == null || state == null) return;
+        final String title = str(m, MediaMetadata.METADATA_KEY_TITLE), artist = str(m, MediaMetadata.METADATA_KEY_ARTIST), album = str(m, MediaMetadata.METADATA_KEY_ALBUM);
+        if (title.isEmpty()) return;
+        final boolean playing = state.getState() == PlaybackState.STATE_PLAYING;
+        long pos = Math.max(0, state.getPosition());
+        if (playing && state.getLastPositionUpdateTime() > 0) pos += (long) ((SystemClock.elapsedRealtime() - state.getLastPositionUpdateTime()) * state.getPlaybackSpeed());
+        final long position = Math.max(0, pos), duration = Math.max(0, m.getLong(MediaMetadata.METADATA_KEY_DURATION));
+        worker.execute(() -> {
+            if (network != n) return;
+            try {
+                JSONObject json = new JSONObject().put("title", title).put("artist", artist).put("album", album).put("durationMs", duration)
+                        .put("positionMs", position).put("playing", playing).put("app", c.getPackageName()).put("sentAt", System.currentTimeMillis());
+                byte[] response = post(n, host, "/now", json.toString().getBytes(StandardCharsets.UTF_8), "application/json", null, null);
+                status("song", title + (artist.isEmpty() ? "" : " — " + artist));
+                if (new JSONObject(new String(response, StandardCharsets.UTF_8)).optBoolean("needArt") && network == n) {
+                    byte[] art = artwork(m, n); if (art != null) post(n, host, "/art", art, "image/jpeg", artist, title);
+                }
+            } catch (Exception e) { Log.w("SentraCompanion", "No se pudo enviar al carro", e); }
+        });
+    }
+    private static String str(MediaMetadata m, String key) { String v = m.getString(key); return v == null ? "" : v; }
+    private byte[] artwork(MediaMetadata m, Network network) {
+        Bitmap bitmap = m.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);
+        if (bitmap == null) bitmap = m.getBitmap(MediaMetadata.METADATA_KEY_ART);
+        if (bitmap == null) {
+            String uri = m.getString(MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI);
+            if (uri != null) try {
+                Uri u = Uri.parse(uri);
+                if ("content".equals(u.getScheme()) || "android.resource".equals(u.getScheme())) {
+                    try (InputStream in = getContentResolver().openInputStream(u)) { if (in != null) bitmap = BitmapFactory.decodeStream(in); }
+                } else if ("https".equals(u.getScheme()) || "http".equals(u.getScheme())) {
+                    HttpURLConnection image = (HttpURLConnection) network.openConnection(new URL(uri));
+                    try {
+                        image.setConnectTimeout(4000); image.setReadTimeout(4000);
+                        if (image.getResponseCode() == 200 && image.getContentLength() <= 2 * 1024 * 1024) {
+                            try (InputStream in = image.getInputStream(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+                                byte[] chunk = new byte[8192]; int count;
+                                while ((count = in.read(chunk)) != -1) {
+                                    if (out.size() + count > 2 * 1024 * 1024) throw new java.io.IOException("portada grande");
+                                    out.write(chunk, 0, count);
+                                }
+                                byte[] data = out.toByteArray(); bitmap = BitmapFactory.decodeByteArray(data, 0, data.length);
+                            }
+                        }
+                    } finally { image.disconnect(); }
+                }
+            } catch (Exception e) { Log.w("SentraCompanion", "No se pudo leer la portada", e); }
+        }
+        if (bitmap == null) return null;
+        int side = Math.max(bitmap.getWidth(), bitmap.getHeight());
+        Bitmap scaled = side <= 600 ? bitmap : Bitmap.createScaledBitmap(bitmap, Math.max(1, Math.round(bitmap.getWidth() * 600f / side)), Math.max(1, Math.round(bitmap.getHeight() * 600f / side)), true);
+        ByteArrayOutputStream out = new ByteArrayOutputStream(); boolean ok = scaled.compress(Bitmap.CompressFormat.JPEG, 85, out);
+        if (scaled != bitmap) scaled.recycle(); return ok ? out.toByteArray() : null;
+    }
+    private static byte[] post(Network network, String host, String path, byte[] bytes, String type, String artist, String title) throws Exception {
+        HttpURLConnection conn = (HttpURLConnection) network.openConnection(new URL("http://" + host + ":8765" + path));
+        try {
+            conn.setConnectTimeout(4000); conn.setReadTimeout(4000); conn.setRequestMethod("POST"); conn.setDoOutput(true); conn.setFixedLengthStreamingMode(bytes.length); conn.setRequestProperty("Content-Type", type);
+            if (artist != null) { conn.setRequestProperty("X-Artist", URLEncoder.encode(artist, "UTF-8")); conn.setRequestProperty("X-Title", URLEncoder.encode(title, "UTF-8")); }
+            try (OutputStream out = conn.getOutputStream()) { out.write(bytes); }
+            if (conn.getResponseCode() != 200) throw new java.io.IOException("HTTP " + conn.getResponseCode());
+            try (InputStream in = conn.getInputStream(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+                byte[] buffer = new byte[1024]; int count; while ((count = in.read(buffer)) != -1) { if (out.size() + count > 8192) throw new java.io.IOException("respuesta larga"); out.write(buffer, 0, count); } return out.toByteArray();
+            }
+        } finally { conn.disconnect(); }
+    }
+    @Override public void onDestroy() { instance = null; handler.removeCallbacksAndMessages(null); if (callback != null) disconnect(); worker.shutdownNow(); super.onDestroy(); }
+    @Override public IBinder onBind(Intent i) { return null; }
+}

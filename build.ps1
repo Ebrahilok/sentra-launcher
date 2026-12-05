@@ -1,5 +1,5 @@
 # Builds SentraLauncher.apk without Gradle. Usage: powershell -ExecutionPolicy Bypass -File build.ps1 [-Install]
-param([switch]$Install)
+param([switch]$Install, [ValidateSet('launcher', 'companion', 'bitacora')][string]$App = 'launcher')
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 # Paths: environment variables first (GitHub Actions), then the defaults of this laptop.
@@ -11,6 +11,10 @@ $env:JAVA_HOME = Split-Path $jdk
 $env:Path = "$jdk;$env:Path"
 $adb = if ($env:ADB) { $env:ADB } else { "$env:USERPROFILE\platform-tools\adb.exe" }
 $out = "$root\build"
+$appRoot = if ($App -eq 'launcher') { $root } else { "$root\apps\$App" }
+$apkName = switch ($App) { 'launcher' { 'SentraLauncher.apk' } 'companion' { 'SentraCompanion.apk' } 'bitacora' { 'SentraBitacora.apk' } }
+if (-not (Test-Path "$appRoot\AndroidManifest.xml")) { throw "No existe la app $App en $appRoot" }
+$minApi = if ($App -eq 'companion') { 29 } else { 26 }
 
 if (Test-Path $out) { Remove-Item -Recurse -Force $out }
 New-Item -ItemType Directory -Force "$out\gen", "$out\classes", "$out\dex" | Out-Null
@@ -21,14 +25,14 @@ function Invoke-Step($name, [scriptblock]$cmd) {
     if ($LASTEXITCODE -ne 0) { throw "$name failed ($LASTEXITCODE)" }
 }
 
-Invoke-Step 'aapt2 compile' { & "$bt\aapt2.exe" compile --dir "$root\res" -o "$out\res.zip" }
-Invoke-Step 'aapt2 link' { & "$bt\aapt2.exe" link -o "$out\base.apk" -I $androidJar --manifest "$root\AndroidManifest.xml" --java "$out\gen" "$out\res.zip" }
+Invoke-Step 'aapt2 compile' { & "$bt\aapt2.exe" compile --dir "$appRoot\res" -o "$out\res.zip" }
+Invoke-Step 'aapt2 link' { & "$bt\aapt2.exe" link -o "$out\base.apk" -I $androidJar --manifest "$appRoot\AndroidManifest.xml" --java "$out\gen" "$out\res.zip" }
 
-$sources = @(Get-ChildItem -Recurse "$root\src", "$out\gen" -Filter *.java | ForEach-Object FullName)
+$sources = @(Get-ChildItem -Recurse "$appRoot\src", "$out\gen" -Filter *.java | ForEach-Object FullName)
 Invoke-Step 'javac' { & "$jdk\javac.exe" -nowarn -Xlint:-options --release 8 -encoding UTF-8 -classpath $androidJar -d "$out\classes" @sources }
 
 $classes = @(Get-ChildItem -Recurse "$out\classes" -Filter *.class | ForEach-Object FullName)
-Invoke-Step 'd8' { & "$bt\d8.bat" --release --min-api 26 --lib $androidJar --output "$out\dex" @classes }
+Invoke-Step 'd8' { & "$bt\d8.bat" --release --min-api $minApi --lib $androidJar --output "$out\dex" @classes }
 
 Write-Host '==> add classes.dex'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -42,10 +46,10 @@ $ks = "$root\sentra.keystore"
 if (-not (Test-Path $ks)) {
     Invoke-Step 'keytool' { & "$jdk\keytool.exe" -genkeypair -keystore $ks -storepass android -keypass android -alias sentra -keyalg RSA -keysize 2048 -validity 10000 -dname 'CN=Sentra Launcher' }
 }
-Invoke-Step 'apksigner' { & "$bt\apksigner.bat" sign --ks $ks --ks-pass pass:android --key-pass pass:android --out "$root\SentraLauncher.apk" "$out\aligned.apk" }
-Write-Host "OK -> $root\SentraLauncher.apk"
+Invoke-Step 'apksigner' { & "$bt\apksigner.bat" sign --ks $ks --ks-pass pass:android --key-pass pass:android --out "$root\$apkName" "$out\aligned.apk" }
+Write-Host "OK -> $root\$apkName"
 
 if ($Install) {
-    Invoke-Step 'install' { & $adb install -r "$root\SentraLauncher.apk" }
+    Invoke-Step 'install' { & $adb install -r "$root\$apkName" }
 }
 

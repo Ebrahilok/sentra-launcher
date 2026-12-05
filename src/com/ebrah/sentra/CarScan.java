@@ -70,6 +70,8 @@ final class CarScan {
                 String cache = rediscover ? "" : prefs.getString("ids", "");
                 if (!cache.isEmpty()) for (String id : cache.split(",")) try { ids.add(Integer.parseInt(id,16)); } catch (NumberFormatException ignored) { }
                 boolean discovery = ids.isEmpty();
+                // engine, CVT and ABS sleep with the ignition off: always try them even if a cached list lacks them
+                if (!discovery) for (int must : new int[]{0x7e0, 0x7e1, 0x7e2, 0x740}) if (!ids.contains(must)) ids.add(0, must);
                 if (discovery) { for (int i=0x7e0;i<=0x7e7;i++) ids.add(i); for (int i=0x740;i<=0x75f;i++) ids.add(i); }
                 StringBuilder found = new StringBuilder();
                 for (int id : ids) {
@@ -84,7 +86,13 @@ final class CarScan {
                     Module m = new Module(id); m.answered=true; report.modules.add(m);
                     update("Leyendo " + m.name(), report); read(link,m);
                 }
-                if (discovery || found.length()>0) prefs.edit().putString("ids",found.toString()).apply();
+                // the list only grows: modules that sleep with the ignition off must stay in it
+                java.util.Set<String> known = new java.util.TreeSet<>();
+                for (String id : prefs.getString("ids", "").split(",")) if (!id.isEmpty()) known.add(id);
+                for (String id : found.toString().split(",")) if (!id.isEmpty()) known.add(id);
+                boolean engineAnswered = found.indexOf("7E0") >= 0;
+                // only trust a first discovery done with the engine awake; otherwise keep scanning everything
+                if (engineAnswered || !prefs.getString("ids", "").isEmpty()) prefs.edit().putString("ids", android.text.TextUtils.join(",", known)).apply();
                 setup(link,0x7e0); engineDetails(link,report);
             } else {
                 for (Module m : report.modules) if (clearId == -1 || m.id == clearId) {

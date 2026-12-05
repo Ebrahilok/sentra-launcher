@@ -1,6 +1,7 @@
 # TODO
 
 ## Pendiente
+- [ ] Compilar e instalar launcher y Companion; probar acceso a notificaciones, aprobación Wi-Fi, datos móviles de Spotify, conexión y desconexión Bluetooth, posición, pausa y portada en el carro.
 - [ ] **Teléfono:** apagar el inicio automático de Android Auto (Ajustes → Dispositivos conectados → Preferencias de conexión → Android Auto).
 - [ ] **Estéreo:** instalar Organic Maps y descargar el mapa de Sinaloa (necesita internet una sola vez).
 - [ ] **Instalar y probar** el mapa y el botón Waze: con hotspot debe abrir Waze; sin internet, Organic Maps.
@@ -33,3 +34,5 @@
 - [x] Bluetooth: la música del teléfono ya no queda muda (`xy.btmusic.request.focus`).
 - [x] Bloatware quitado (§6).
 - [x] Tiempo transcurrido de la canción del teléfono (contado por el launcher).
+
+- [ ] Bitácora: compilar ambas apps con la misma llave y probar en el estéreo inicio y fin, reinicio, avisos HFP/A2DP y desconexión, exportación por MTP, permisos y borrado.
