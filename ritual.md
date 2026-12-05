@@ -47,6 +47,7 @@
 12. **No mandar datos por `AT#SG` (sppSendData) a ciegas**: van al SPP de CarPlay del teléfono y le cortan el audio y las llamadas. El OBD va solo por el socket `/dev/socket/goc_spp` (§5.5).
 13. **OBD + teléfono:** el SPP que el teléfono abre cada 12 s para Android Auto inalámbrico le gana el canal al OBD. La solución es que el **teléfono** no use Android Auto con el carro (olvidar el carro en Android Auto y apagar "Agregar autos nuevos"). **No** encender "Conexión de fondo" de zlink: aparta ese SPP, pero el estéreo se pone a buscar al teléfono para Android Auto, zlink se abre solo en la pantalla y el teléfono se vuelve loco (05/12).
 14. Los commits van sin `Co-Authored-By` ni menciones de Claude (pedido del dueño, 05/12).
+15. **Red Wi-Fi propia del estéreo "SentraCarro"** (Ajustes de Android → Hotspot de Wi-Fi; WPA2; "desactivar automáticamente" apagado). Se prende sola al arrancar (`settings get system sys.start.hotspot.open.state` = 1, probado con reinicio el 05/12). Sin internet; con ella prendida el estéreo no se conecta como cliente a otra red. La contraseña **no va en el repo**: está en `~/.config/sentra/hotspot.txt` de la PC Linux.
 
 ## Antes de empezar
 
