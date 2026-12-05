@@ -4,7 +4,10 @@ import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
+import android.content.BroadcastReceiver;
 import android.content.ComponentName;
+import android.content.Context;
+import android.content.IntentFilter;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
@@ -24,12 +27,11 @@ import android.media.MediaMetadata;
 import android.media.session.MediaController;
 import android.media.session.MediaSessionManager;
 import android.media.session.PlaybackState;
-import android.net.ConnectivityManager;
-import android.net.NetworkCapabilities;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.os.SystemClock;
 import android.provider.Settings;
 import android.text.InputType;
@@ -75,6 +77,8 @@ public class MainActivity extends Activity {
     private TextView mapStreet, mapArea;
     private TextView mSource, mTitle, mArtist, mElapsed, mDuration;
     private ImageView mArt;
+    private Bitmap btArt;
+    private String btArtArtist, btArtTitle, btArtKey = "", btArtRequested = "";
     private Glyph mPlayGlyph, modeGlyph;
     private BarView mBar;
     private FrameLayout drawer;
@@ -85,6 +89,17 @@ public class MainActivity extends Activity {
     private TextView[] mVal, mUnit;
     private TextView mTrip, mCodes, mDockLabel;
     private long hotWarnedAt;
+    private static boolean serviceWarned;
+    private TextView serviceOdometer;
+    private final TextView[] serviceStates = new TextView[Maintenance.SERVICE_COUNT];
+    private final TextView[] serviceDetails = new TextView[Maintenance.SERVICE_COUNT];
+    private final View[] serviceRows = new View[Maintenance.SERVICE_COUNT];
+    // The head unit has no ACC signal exposed to the launcher.
+    private final BroadcastReceiver screenReceiver = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            serviceWarned = false;
+        }
+    };
 
     // floating mini widgets (Bluetooth / Radio / USB)
     private FrameLayout sheet;
@@ -92,6 +107,7 @@ public class MainActivity extends Activity {
     private String sheetKind = "";
     private TextView sFreq, sSub, sTitle, sArtist;
     private Glyph sPlay;
+    private ImageView sArt;
     private BarView sScale;
     private android.content.BroadcastReceiver btReceiver;
     private BtLink btLink;
@@ -161,12 +177,14 @@ public class MainActivity extends Activity {
         wf.addAction("xy.android.previousmedia");
         wf.addAction("xy.android.playpause");
         registerReceiver(wheelReceiver, wf);
+        registerReceiver(screenReceiver, new IntentFilter(Intent.ACTION_SCREEN_OFF));
     }
 
     @Override
     protected void onDestroy() {
         try { unregisterReceiver(btReceiver); } catch (Exception ignored) { }
         try { unregisterReceiver(wheelReceiver); } catch (Exception ignored) { }
+        unregisterReceiver(screenReceiver);
         btLink.stop();
         if (CarAudio.link == btLink) CarAudio.link = null;
         BtLink.calls = null;
@@ -184,6 +202,7 @@ public class MainActivity extends Activity {
     }
 
     private void onAudioChanged() {
+        trackBluetoothSong();
         if (mTitle != null) renderMedia();
         updateSheet();
     }
@@ -482,7 +501,8 @@ public class MainActivity extends Activity {
                 .setPositiveButton("Guardar", (d, w) -> saveFuel(liters, km, full.isChecked()));
         if (hint != null) b.setMessage(hint);
         b.setNeutralButton("Reiniciar", (d, w) -> {
-            p.edit().clear().apply();
+            p.edit().remove(TripService.KM).remove(TripService.LITERS).remove(TripService.LAST_KML)
+                    .remove(TripService.BASELINE).remove(TripService.TOTAL_KM).remove(TripService.TOTAL_L).apply();
             updateFuel();
         });
         AlertDialog dlg = b.create();
@@ -775,17 +795,18 @@ public class MainActivity extends Activity {
         sheetCard.removeAllViews();
         sFreq = sSub = sTitle = sArtist = null;
         sPlay = null;
+        sArt = null;
         sScale = null;
         mVal = mUnit = null;
         mTrip = mCodes = null;
         View content = kind.equals("radio") ? radioSheet() : kind.equals("usb") ? usbSheet()
                 : kind.equals("motor") ? motorSheet() : btSheet();
         sheetCard.addView(content, match());
-        updateSheet();
         sheet.setAlpha(0f);
         sheetCard.setScaleX(0.94f);
         sheetCard.setScaleY(0.94f);
         sheet.setVisibility(View.VISIBLE);
+        updateSheet();
         sheet.animate().alpha(1f).setDuration(180).start();
         sheetCard.animate().scaleX(1f).scaleY(1f).setDuration(220).start();
     }
@@ -863,16 +884,28 @@ public class MainActivity extends Activity {
         Theme t = Theme.T;
         LinearLayout col = sheetFrame(Glyph.PHONE, "Bluetooth", "");
         col.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1f));
+        LinearLayout song = new LinearLayout(this);
+        song.setGravity(Gravity.CENTER_VERTICAL);
+        sArt = new ImageView(this);
+        sArt.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        sArt.setVisibility(View.GONE);
+        LinearLayout.LayoutParams artLp = new LinearLayout.LayoutParams(px(104), px(104));
+        artLp.rightMargin = px(18);
+        song.addView(sArt, artLp);
+        LinearLayout info = new LinearLayout(this);
+        info.setOrientation(LinearLayout.VERTICAL);
+        song.addView(info, new LinearLayout.LayoutParams(0, -2, 1f));
+        col.addView(song, new LinearLayout.LayoutParams(-1, -2));
         sTitle = text("", 34, t.text, "sans-serif-medium");
         sTitle.setGravity(Gravity.CENTER);
         sTitle.setMaxLines(2);
         sTitle.setEllipsize(TextUtils.TruncateAt.END);
-        col.addView(sTitle, new LinearLayout.LayoutParams(-1, -2));
+        info.addView(sTitle, new LinearLayout.LayoutParams(-1, -2));
         sArtist = text("", 19, t.muted, "sans-serif-medium");
         sArtist.setGravity(Gravity.CENTER);
         sArtist.setSingleLine(true);
         sArtist.setEllipsize(TextUtils.TruncateAt.END);
-        col.addView(sArtist, new LinearLayout.LayoutParams(-1, -2));
+        info.addView(sArtist, new LinearLayout.LayoutParams(-1, -2));
         col.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1f));
         col.addView(controlRow(v -> CarAudio.btPrev(this), v -> {
             if (CarAudio.btPlaying) CarAudio.btPause(this); else { CarAudio.btPlay(this); CarAudio.radioOn = false; PlayerService.stop(); }
@@ -1001,6 +1034,7 @@ public class MainActivity extends Activity {
             if (sSub != null) sSub.setText(CarAudio.radioOn ? "Encendida · ⏮ ⏭ estaciones guardadas" : "Toca ▶ para encender");
         } else if (sheetKind.equals("bt")) {
             boolean has = CarAudio.btTitle != null;
+            showArtwork(sArt, bluetoothArtwork());
             if (sTitle != null) sTitle.setText(has ? (CarAudio.btTitle.isEmpty() ? "Música del teléfono" : CarAudio.btTitle) : "Pon música en tu teléfono");
             if (sArtist != null) sArtist.setText(has ? (CarAudio.btArtist == null ? "" : CarAudio.btArtist)
                     : "Spotify, YouTube Music o cualquier app, conectado por Bluetooth al carro");
@@ -1016,12 +1050,17 @@ public class MainActivity extends Activity {
 
     private View motorSheet() {
         Theme t = Theme.T;
-        LinearLayout col = sheetFrame(Glyph.ENGINE, "Motor", "");
+        LinearLayout frame = sheetFrame(Glyph.ENGINE, "Motor", "");
+        ScrollView scroll = new ScrollView(this);
+        frame.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        scroll.addView(col);
         mVal = new TextView[M_LABELS.length];
         mUnit = new TextView[M_LABELS.length];
         for (int row = 0; row < 2; row++) {
             LinearLayout r = new LinearLayout(this);
-            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, 0, 1f);
+            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, px(118));
             rlp.topMargin = px(14);
             for (int c = 0; c < 4; c++) {
                 int i = row * 4 + c;
@@ -1066,11 +1105,124 @@ public class MainActivity extends Activity {
             Toast.makeText(this, "Buscando el lector OBD…", Toast.LENGTH_SHORT).show();
         }), new LinearLayout.LayoutParams(-2, px(52)));
         col.addView(actions);
-        return col;
+        addServiceSection(col);
+        return frame;
+    }
+
+    private void addServiceSection(LinearLayout col) {
+        Theme t = Theme.T;
+        TextView heading = text("Servicio", 25, t.text, "serif");
+        heading.setPadding(0, px(22), 0, px(8));
+        col.addView(heading);
+
+        LinearLayout odometer = new LinearLayout(this);
+        odometer.setGravity(Gravity.CENTER_VERTICAL);
+        serviceOdometer = text("", 19, t.text, "sans-serif-medium");
+        odometer.addView(serviceOdometer, new LinearLayout.LayoutParams(0, -2, 1f));
+        odometer.addView(pill("Corregir", v -> editOdometer()), new LinearLayout.LayoutParams(-2, px(48)));
+        col.addView(odometer);
+        for (int i = 0; i < serviceRows.length; i++) {
+            LinearLayout row = new LinearLayout(this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout info = new LinearLayout(this);
+            info.setOrientation(LinearLayout.VERTICAL);
+            serviceStates[i] = text("", 19, t.text, "sans-serif-medium");
+            serviceDetails[i] = text("", 16, t.muted, "sans-serif-medium");
+            info.addView(serviceStates[i]);
+            info.addView(serviceDetails[i]);
+            row.addView(info, new LinearLayout.LayoutParams(0, -2, 1f));
+            final int index = i;
+            row.addView(pill("Hecho", v -> {
+                List<Maintenance.Item> items = Maintenance.status(this);
+                if (index < items.size()) confirmService(items.get(index));
+            }), new LinearLayout.LayoutParams(-2, px(48)));
+            col.addView(row, new LinearLayout.LayoutParams(-1, px(64)));
+            serviceRows[i] = row;
+        }
+    }
+
+    private void updateServiceSection() {
+        double km = Maintenance.estimatedKm(this);
+        serviceOdometer.setText(Double.isNaN(km) ? "Escribe el kilometraje del tablero"
+                : String.format(es, "Kilometraje estimado: %,d km", Math.round(km)));
+        List<Maintenance.Item> items = Maintenance.status(this);
+        Theme t = Theme.T;
+        for (int i = 0; i < serviceRows.length; i++) {
+            serviceRows[i].setVisibility(i < items.size() ? View.VISIBLE : View.GONE);
+            if (i >= items.size()) continue;
+            Maintenance.Item item = items.get(i);
+            serviceStates[i].setText(item.name + " · " + item.state.label);
+            serviceStates[i].setTextColor(item.state == Maintenance.State.DUE ? t.warn
+                    : item.state == Maintenance.State.SOON ? t.accent : t.ok);
+            serviceDetails[i].setText(serviceDetail(item));
+        }
+    }
+
+    private String serviceDetail(Maintenance.Item item) {
+        long day = 24 * 60 * 60_000L;
+        long km = (long) Math.ceil(Math.abs(item.kmLeft));
+        long days = (long) Math.ceil(Math.abs(item.timeLeft / (double) day));
+        if (item.timeLeft <= 0 && item.kmLeft <= 0) {
+            return String.format(es, "Vencido hace %,d km / %,d días", km, days);
+        }
+        if (item.timeLeft <= 0) return String.format(es, "Vencido hace %,d días", days);
+        if (item.kmLeft <= 0) return String.format(es, "Vencido hace %,d km", km);
+        return item.timeLeft == Long.MAX_VALUE ? String.format(es, "Faltan %,d km", km)
+                : String.format(es, "Faltan %,d km o %,d días", km, days);
+    }
+
+    private AlertDialog.Builder serviceDialog() {
+        return new AlertDialog.Builder(this, Theme.T.day
+                ? android.R.style.Theme_Material_Light_Dialog_Alert : android.R.style.Theme_Material_Dialog_Alert)
+                .setNegativeButton("Cancelar", null);
+    }
+
+    private void editOdometer() {
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(px(28), px(12), px(28), 0);
+        EditText input = new EditText(this);
+        input.setInputType(InputType.TYPE_CLASS_NUMBER);
+        input.setSingleLine(true);
+        input.setHint("Kilómetros");
+        form.addView(input);
+        AlertDialog dialog = serviceDialog().setTitle("Kilometraje del tablero").setView(form)
+                .setPositiveButton("Guardar", null).create();
+        dialog.setOnDismissListener(d -> hideSystemBars());
+        input.requestFocus();
+        dialog.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
+        dialog.show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            float km;
+            try {
+                km = Float.parseFloat(input.getText().toString().trim());
+                if (!Float.isFinite(km) || km < 0) throw new NumberFormatException();
+            } catch (NumberFormatException e) {
+                input.setError("Escribe un kilometraje válido");
+                return;
+            }
+            Maintenance.setOdometer(this, km);
+            dialog.dismiss();
+            updateMotor();
+            updateEngineAlerts();
+        });
+    }
+
+    private void confirmService(Maintenance.Item item) {
+        AlertDialog dialog = serviceDialog().setTitle("¿Registrar el servicio?")
+                .setMessage(item.name + " · Hoy")
+                .setPositiveButton("Hecho", (d, w) -> {
+                    Maintenance.markDone(this, item);
+                    updateMotor();
+                    updateEngineAlerts();
+                }).create();
+        dialog.setOnDismissListener(d -> hideSystemBars());
+        dialog.show();
     }
 
     private void updateMotor() {
         if (mVal == null) return;
+        updateServiceSection();
         Theme t = Theme.T;
         ObdService.Data d = ObdService.last();
         boolean fresh = d.connected && SystemClock.elapsedRealtime() - d.updatedAt < 45_000;
@@ -1128,12 +1280,13 @@ public class MainActivity extends Activity {
         dlg.show();
     }
 
-    /** Dock tile shows "Motor ⚠" with a check engine or a hot engine; one toast if it overheats. */
+    /** Shared Motor indicator for engine faults, temperature and scheduled service. */
     private void updateEngineAlerts() {
         ObdService.Data d = ObdService.last();
         boolean fresh = d.connected && SystemClock.elapsedRealtime() - d.updatedAt < 45_000;
         boolean hot = fresh && d.coolant != Integer.MIN_VALUE && d.coolant >= 108;
-        boolean warn = fresh && (hot || d.mil || d.codes.length > 0);
+        boolean due = Maintenance.anyDue(this);
+        boolean warn = due || (fresh && (hot || d.mil || d.codes.length > 0));
         if (mDockLabel != null) {
             mDockLabel.setText(warn ? "Motor ⚠" : "Motor");
             mDockLabel.setTextColor(warn ? Theme.T.warn : Theme.T.text);
@@ -1143,6 +1296,9 @@ public class MainActivity extends Activity {
             hotWarnedAt = now;
             Toast.makeText(this, "Motor caliente: " + d.coolant + " °C. Si sigue subiendo, oríllate y apágalo.",
                     Toast.LENGTH_LONG).show();
+        } else if (due && !serviceWarned && getSystemService(PowerManager.class).isInteractive()) {
+            serviceWarned = true;
+            Toast.makeText(this, "Toca servicio. Revisa Motor.", Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -1530,6 +1686,40 @@ public class MainActivity extends Activity {
         return appLabel(pkg).toUpperCase(es);
     }
 
+    private void trackBluetoothSong() {
+        String artist = CarAudio.btArtist, title = CarAudio.btTitle;
+        if (TextUtils.equals(artist, btArtArtist) && TextUtils.equals(title, btArtTitle)) return;
+        btArtArtist = artist;
+        btArtTitle = title;
+        String key = ArtCache.key(artist, title);
+        if (key.equals(btArtKey)) return;
+        ArtCache.discardPending();
+        btArtKey = key;
+        btArtRequested = "";
+        btArt = ArtCache.get(this, artist, title);
+    }
+
+    private Bitmap bluetoothArtwork() {
+        trackBluetoothSong();
+        if (btArt == null && !btArtKey.equals(btArtRequested) && online()) {
+            String key = btArtKey;
+            btArtRequested = key;
+            ArtCache.fetch(this, btArtArtist, btArtTitle, () -> {
+                if (isDestroyed() || !key.equals(btArtKey)) return;
+                btArt = ArtCache.get(this, btArtArtist, btArtTitle);
+                onAudioChanged();
+            }, () -> {
+                if (!isDestroyed() && key.equals(btArtKey)) btArtRequested = "";
+            });
+        }
+        return btArt;
+    }
+
+    private static void showArtwork(ImageView view, Bitmap art) {
+        view.setImageBitmap(art);
+        view.setVisibility(art == null ? View.GONE : View.VISIBLE);
+    }
+
     private void renderMedia() {
         MediaMetadata m = controller == null ? null : controller.getMetadata();
         PlaybackState s = controller == null ? null : controller.getPlaybackState();
@@ -1548,7 +1738,7 @@ public class MainActivity extends Activity {
             String sub = CarAudio.btArtist == null ? "" : CarAudio.btArtist;
             if (CarAudio.btAlbum != null && !CarAudio.btAlbum.isEmpty()) sub = sub.isEmpty() ? CarAudio.btAlbum : sub + " — " + CarAudio.btAlbum;
             mArtist.setText(sub);
-            mArt.setVisibility(View.GONE);
+            showArtwork(mArt, bluetoothArtwork());
             long el = CarAudio.btElapsedMs();
             int total = CarAudio.btTotalMs;
             if (total > 0 && el > total) el = total;
@@ -1593,8 +1783,7 @@ public class MainActivity extends Activity {
         Bitmap art = m.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);
         if (art == null) art = m.getBitmap(MediaMetadata.METADATA_KEY_ART);
         if (art == null) art = m.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON);
-        mArt.setImageBitmap(art);
-        mArt.setVisibility(art == null ? View.GONE : View.VISIBLE);
+        showArtwork(mArt, art);
         updateProgress();
     }
 
@@ -1711,10 +1900,7 @@ public class MainActivity extends Activity {
 
     /** True when the head unit has working internet (e.g. the phone's hotspot). Internet is optional. */
     private boolean online() {
-        ConnectivityManager cm = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
-        if (cm == null) return false;
-        NetworkCapabilities nc = cm.getNetworkCapabilities(cm.getActiveNetwork());
-        return nc != null && nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+        return ArtCache.online(this);
     }
 
     private boolean installed(String pkg) { return getPackageManager().getLaunchIntentForPackage(pkg) != null; }

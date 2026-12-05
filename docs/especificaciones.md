@@ -133,6 +133,10 @@ Comportamiento de `blinkService` (leído del código, 03/12):
 
 Prioridad: app con sesión reproduciendo → Bluetooth reproduciendo → radio encendida → sesión en pausa → nada.
 
+### 5.4.1 Portadas de música por Bluetooth
+
+`ArtCache.java` muestra la portada en la tarjeta del reproductor y en la hoja Bluetooth. Busca por artista y título en iTunes cuando el estéreo tiene una red validada. Las portadas guardadas en `files/art` funcionan sin internet. La caché conserva hasta 400 archivos y espera 7 días antes de repetir una búsqueda sin resultados.
+
 ### 5.5 Cómo llega el estéreo al lector OBD (probado 05/12)
 
 - El Bluetooth lo maneja el proceso nativo `/system/bin/blink` (pila propia sobre el chip Qualcomm; la pila de Android está apagada y `svc bluetooth enable` no funciona). Su registro sale con la etiqueta `blink`.
@@ -186,3 +190,9 @@ Revisado con Codex el 05/12 (`docs/encargos-codex/revision-navegacion-obd.md`). 
   - Hoja Motor: RPM, temperatura (dorado → aviso a ≥ 105 °C), batería, km/l ahora, L/h (`≈` si es por MAF), carga, acelerador, gasolina, viaje y códigos; "Borrar códigos" pide confirmación. El botón del dock dice "Motor ⚠" con check engine o ≥ 108 °C, y avisa una vez cada 5 min si se calienta.
   - Para probar: `adb logcat -s SentraOBD` muestra cada comando y respuesta cruda.
 - **Temperatura del CVT:** sin confirmar la dirección CAN ni el PID. Hay que validarla contra CONSULT → TRANSMISSION → Data Monitor → FLUID TEMP del manual de servicio.
+
+### 8.1 Servicio programado
+
+La sección **Servicio** está al final de la hoja **Motor**. Escribe el kilometraje del tablero con **Corregir**. El launcher suma lo recorrido por GPS desde ese ajuste, incluso si se reinicia el cálculo de gasolina. El primer ajuste inicia los intervalos. **Hecho** pide confirmación y registra el kilometraje y la fecha del servicio.
+
+`Maintenance.java` controla el cambio de aceite (5,000 km o 6 meses), el filtro de aire (20,000 km) y la rotación de llantas (10,000 km). Muestra **Pronto** cuando faltan 500 km o 15 días, y **Toca ya** al alcanzar el límite. Si hay un servicio vencido, el dock muestra **Motor ⚠** y aparece un aviso breve. El ciclo de pantalla del estéreo sirve como aproximación al ciclo de encendido.

@@ -21,6 +21,7 @@ public class TripService extends Service implements LocationListener {
     static final String PREFS = "trip";
     static final String KM = "kmSinceFull", LITERS = "litersSinceFull", LAST_KML = "lastKml",
             BASELINE = "hasBaseline", TOTAL_KM = "totalKm", TOTAL_L = "totalL";
+    static final String ODO_KM = "odoKm";
     static final float TANK_LITERS = 50f; // Nissan Sentra 2015
 
     private Location last;
@@ -62,7 +63,9 @@ public class TripService extends Service implements LocationListener {
             boolean moving = (l.hasSpeed() && l.getSpeed() > 1.5f) || d > 15;
             // ignore GPS jumps (> ~250 km/h) and long gaps
             if (moving && dt > 0 && dt < 15000 && d / (dt / 1000f) < 70f) {
-                prefs.edit().putFloat(KM, prefs.getFloat(KM, 0f) + d / 1000f).apply();
+                float km = d / 1000f;
+                prefs.edit().putFloat(KM, prefs.getFloat(KM, 0f) + km)
+                        .putFloat(ODO_KM, prefs.getFloat(ODO_KM, 0f) + km).apply();
             } else if (!moving) {
                 return; // keep the old anchor while parked so GPS drift doesn't add up
             }
