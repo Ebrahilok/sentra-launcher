@@ -147,6 +147,9 @@ No se guardan datos personales en el repo (placa, direcciones, ubicación). Las 
 
 Revisado con Codex el 05/12 (`docs/encargos-codex/revision-navegacion-obd.md`). Nada de esto se ha probado en el carro.
 
+- **El OBD no depende del teléfono** (decidido el 05/12): el carro lo puede manejar otra persona o el teléfono puede no estar. El estéreo lee el lector solo; nada de puentes por el teléfono.
+- Lector que hay: **Veepeak** (modelo por confirmar; Veepeak hace Bluetooth y Wi-Fi, no USB). Si es Bluetooth, primero se prueba si la pila de Bluetooth de Android del estéreo se puede encender sin romper el módulo blink. Si no se puede → lector USB.
+
 - El Sentra 2015 (B17, MRA8DE, CVT JF015E) tiene OBD-II por CAN (ISO 15765-4).
 - **Lector USB** (ELM327 con chip FTDI/CH340, u OBDLink EX):
   - Bluetooth no sirve, porque el BT del estéreo no pasa por la pila de Android (§5.1).
