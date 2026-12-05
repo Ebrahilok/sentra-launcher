@@ -184,7 +184,7 @@ public class MainActivity extends Activity {
     protected void onDestroy() {
         try { unregisterReceiver(btReceiver); } catch (Exception ignored) { }
         try { unregisterReceiver(wheelReceiver); } catch (Exception ignored) { }
-        unregisterReceiver(screenReceiver);
+        try { unregisterReceiver(screenReceiver); } catch (Exception ignored) { }
         btLink.stop();
         if (CarAudio.link == btLink) CarAudio.link = null;
         BtLink.calls = null;
@@ -444,6 +444,21 @@ public class MainActivity extends Activity {
     }
 
     private void updateFuel() {
+        // with the OBD reader live, show the engine's real consumption: now while moving, trip average when stopped
+        ObdService.Data d = ObdService.last();
+        if (d.connected && SystemClock.elapsedRealtime() - d.updatedAt < 45_000) {
+            boolean hasTrip = d.tripKm >= 1f && d.tripLiters > 0.05f;
+            float trip = hasTrip ? Math.min(d.tripKm / d.tripLiters, 99.9f) : -1;
+            if (d.kmlNow > 0) {
+                fuelMain.setText(String.format(es, "%.1f km/l", Math.min(d.kmlNow, 99.9f)));
+                fuelSub.setText(hasTrip ? String.format(es, "Ahora · viaje %.1f", trip) : "Ahora (motor)");
+            } else {
+                fuelMain.setText(hasTrip ? String.format(es, "%.1f km/l", trip) : "-- km/l");
+                fuelSub.setText(hasTrip ? String.format(es, "Viaje · %.0f km", d.tripKm)
+                        : d.fuelRate >= 0 ? String.format(es, "Detenido · %.1f L/h", d.fuelRate) : "Motor conectado");
+            }
+            return;
+        }
         SharedPreferences p = getSharedPreferences(TripService.PREFS, MODE_PRIVATE);
         float km = p.getFloat(TripService.KM, 0f);
         float kml = p.getFloat(TripService.LAST_KML, 0f);
