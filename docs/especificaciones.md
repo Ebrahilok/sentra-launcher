@@ -121,7 +121,8 @@ Comportamiento de `blinkService` (leído del código, 03/12):
 | `xy.android.fm_scan_next`, `xy.android.key.scan` | **No usar**: barren todo el dial y **reescriben las estaciones guardadas** |
 | `xy.setfm.freq` (extra `fm`) | No respondió en las pruebas |
 
-- El servicio `com.radio.service.RadioService` se puede iniciar directo, pero **el cambio de estación lo hace la pantalla de la radio** (`QtActivity`). Por eso, al encender, el launcher abre esa pantalla y regresa encima de ella en 0.9 s.
+- **Control sin pantalla (05/12, probado):** `startService` a `com.radio.service.RadioService` con acción `com.android.xygala.ACTION_CONTROL_RADIO` y extra `method`: `method_open` (enciende el sintonizador en la última estación y pasa el audio al radio), `method_close`, `method_setFreq` + `param_freq` (int, kHz: `100100` = 100.1 MHz), `method_seekUp` / `method_seekDown`, `method_audioToRadio`. Después de `method_open`, `xy.android.fmradio.frd` / `rev` sí cambian de estación guardada.
+- El launcher ya **no abre** la pantalla del radio (`QtActivity`): antes se veía un segundo y regresaba.
 - La frecuencia actual solo aparece en el registro del sistema (`McuRadio: radio_setfreq 100100`, en kHz). El launcher lo lee con `logcat`, lo que requiere `READ_LOGS` (se da con adb).
 
 ### 5.3 Música USB

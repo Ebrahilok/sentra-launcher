@@ -205,28 +205,28 @@ public final class CarAudio {
     private static Thread watcher;
 
     /**
-     * Station changes are handled by the radio's own screen (QtActivity), not by its service, so the screen
-     * is opened once in the background and the launcher comes straight back on top of it.
+     * The radio service tunes on its own when asked through ACTION_CONTROL_RADIO ("method" extra; see
+     * docs/especificaciones.md §5.2): method_open opens the tuner on the last station and routes its audio, so the
+     * radio screen (QtActivity) never has to be shown. forceplay then takes the audio focus.
      */
     public static void radioStart(Context c) {
         PlayerService.stop();
         btPause(c);
         focusedPkg = null;
-        try { c.startService(new Intent().setComponent(RADIO_SERVICE)); } catch (Exception ignored) { }
-        try {
-            c.startActivity(new Intent(Intent.ACTION_MAIN).setComponent(RADIO_UI)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION));
-        } catch (Exception ignored) { }
-        Handler h = new Handler(Looper.getMainLooper());
-        h.postDelayed(() -> c.startActivity(new Intent(c, MainActivity.class).putExtra("keepSheet", true)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
-                        | Intent.FLAG_ACTIVITY_NO_ANIMATION)), 900);
-        h.postDelayed(() -> send(c, "xy.fmradio.forceplay"), 1200);
+        radioControl(c, "method_open", -1);
+        new Handler(Looper.getMainLooper()).postDelayed(() -> send(c, "xy.fmradio.forceplay"), 300);
         radioOn = true;
     }
 
-    private static final ComponentName RADIO_UI =
-            new ComponentName("com.acloud.stub.extradio", "com.acloud.stub.extradio.QtActivity");
+    /** Tunes to a frequency in kHz (100100 = 100.1 MHz) without opening the radio screen. */
+    public static void radioTune(Context c, int kHz) { radioControl(c, "method_setFreq", kHz); }
+
+    private static void radioControl(Context c, String method, int freq) {
+        Intent i = new Intent("com.android.xygala.ACTION_CONTROL_RADIO").setComponent(RADIO_SERVICE)
+                .putExtra("method", method);
+        if (freq > 0) i.putExtra("param_freq", freq);
+        try { c.startService(i); } catch (Exception e) { android.util.Log.w("SentraRadio", "radio " + method, e); }
+    }
 
     public static void radioStop(Context c) { send(c, "xy.android.forcepause"); radioOn = false; }
     public static void radioNextStation(Context c) { send(c, "xy.android.fmradio.frd"); }
