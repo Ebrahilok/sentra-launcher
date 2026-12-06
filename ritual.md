@@ -179,3 +179,13 @@ Si se puede manejar sin mirar la pantalla más de un segundo, está bien hecho.
   `SPP_CONNECT comport(android)`, revisar que no haya recuperado el permiso. Si el OBD se traba: reiniciar el estéreo.
 - P0101 (MAF) pendiente: limpiar sensor MAF / revisar admisión. ABS C1103/C1104: taller.
 - Sesiones largas: delegar a Codex (dueño cuida créditos de Claude).
+
+### Encargo en curso: mapa grande tipo Android Auto (2026-12-05 ~18:00)
+- Encargo: `docs/encargos-codex/mapa-grande-tipo-android-auto.md`. Codex lo estaba haciendo en la PC Linux
+  (clon de trabajo en el scratchpad); **si al retomar no hay commit con este trabajo, volver a lanzar el encargo**.
+- Resumen: modo mapa (mapa ~70 %, velocidad y música encogidas a un lado, sin temperatura), barra inferior con
+  velocidad/km/l/próxima vuelta/ETA, pestaña Buscar (TomTom Search con `tomtom.key`, si no Nominatim), pestaña
+  Avisos (notificaciones del teléfono; con > 10 km/h solo app + título), sincronía: carro → teléfono por
+  notificación "Navegar a…" (Maps/Waze), teléfono → carro con Compartir → Sentra Companion.
+- Waze en vivo dentro del launcher **no es posible** (Android no deja incrustar otra app); se usa nuestro mapa.
+- Después: revisar el diff, compilar launcher + companion, instalar, subir APKs al release, probar en el carro.
