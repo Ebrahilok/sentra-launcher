@@ -47,12 +47,29 @@ final class CarScan {
         }
     }
     private static String payload(String raw) {
+        String compact = raw.toUpperCase(Locale.ROOT).replaceAll("[\\s>]", "");
+        if (compact.matches("[0-9A-F]{3}0:.*")) {
+            int length = Integer.parseInt(compact.substring(0, 3), 16);
+            StringBuilder data = new StringBuilder(); int pos = 3, next = 0;
+            while (pos < compact.length()) {
+                if (pos + 2 > compact.length() || compact.charAt(pos + 1) != ':'
+                        || Character.digit(compact.charAt(pos), 16) != next) return "";
+                int start = pos + 2, end = compact.indexOf(':', start);
+                end = end < 0 ? compact.length() : end - 1;
+                if (end < start) return "";
+                String frame = compact.substring(start, end);
+                if (!frame.matches("[0-9A-F]+") || (frame.length() & 1) != 0
+                        || frame.length() > (pos == 3 ? 12 : 14)) return "";
+                data.append(frame); pos = end; next = (next + 1) & 15;
+            }
+            return data.length() < length * 2 ? "" : data.substring(0, length * 2);
+        }
         StringBuilder block = new StringBuilder(); int next = 0;
         for (String line : raw.toUpperCase(Locale.ROOT).split("[\\r\\n>]+")) {
             line = line.replaceAll("\\s+", "");
             if (line.matches("[0-9A-F]:[0-9A-F]+")) {
                 int n = Character.digit(line.charAt(0),16); if (n != next) return "";
-                block.append(line.substring(2)); next++;
+                block.append(line.substring(2)); next = (next + 1) & 15;
             } else if (line.matches("[0-9A-F]{4,}") && (line.length() & 1) == 0) {
                 if (line.startsWith("59") || line.startsWith("7F") || line.startsWith("50") || line.startsWith("7E") || line.startsWith("54") || line.startsWith("57") || line.startsWith("58") || line.startsWith("42")) return line;
             }
@@ -115,22 +132,12 @@ final class CarScan {
     private void read(ObdService.Link link, Module m) throws Exception {
         if (m.id == 0x7e0) {
             for (String[] mode : new String[][]{{"03","guardado"},{"07","pendiente"},{"0A","permanente"}}) {
-                String[] codes=ObdService.ElmParser.parseCodes(cmd(link,mode[0]), Integer.parseInt(mode[0],16)+0x40);
-                if (codes == null) { m.note += " Lectura " + mode[0] + " incompleta."; continue; }
-                for (String code : codes) m.codes.add(code + " · " + mode[1] + " · " + description(code));
+                if (!addEngineCodes(m, cmd(link,mode[0]), Integer.parseInt(mode[0],16)+0x40, mode[1])) m.note += " Lectura " + mode[0] + " incompleta.";
             } return;
         }
         String p=payload(cmd(link,"1902FF"));
         if (p.startsWith("7F19")) { cmd(link,"10C0"); p=payload(cmd(link,"1902FF")); }
-        if (p.startsWith("5902") && p.length()>=6 && (p.length()-6)%8==0) {
-            for (int i=6;i+8<=p.length();i+=8) {
-                int a=Integer.parseInt(p.substring(i,i+2),16), b=Integer.parseInt(p.substring(i+2,i+4),16), status=Integer.parseInt(p.substring(i+6,i+8),16);
-                if ((a|b)==0) continue;
-                String code=String.format(Locale.ROOT,"%c%X%X%02X","PCBU".charAt(a>>6),(a>>4)&3,a&15,b);
-                String state=((status&1)!=0 ? "activo ahora " : "")+((status&8)!=0 ? "guardado " : "")+((status&4)!=0 ? "pendiente " : "");
-                m.codes.add(code+"-"+p.substring(i+4,i+6)+" · "+(state.isEmpty()?"estado 0x"+p.substring(i+6,i+8):state.trim())+" · "+description(code));
-            } return;
-        }
+        if (addUdsCodes(m, p)) return;
         String kwp=payload(cmd(link,"17FF00")); if (!kwp.startsWith("57")) kwp=payload(cmd(link,"1800FF00"));
         if ((kwp.startsWith("57") || kwp.startsWith("58")) && kwp.length() >= 4) {
             int count = Integer.parseInt(kwp.substring(2,4),16);
@@ -148,10 +155,29 @@ final class CarScan {
         m.note += kwp.startsWith("57") || kwp.startsWith("58") ? " Respuesta KWP de formato desconocido: " + kwp : " No se pudieron leer códigos UDS/KWP.";
         Log.d(TAG,m.name()+": "+m.note);
     }
+    static boolean addEngineCodes(Module m, String raw, int response, String state) {
+        String[] codes = ObdService.ElmParser.parseCodes(raw, response);
+        if (codes == null) return false;
+        for (String code : codes) m.codes.add(code + " · " + state + " · " + description(code));
+        return true;
+    }
+    static boolean addUdsCodes(Module m, String p) {
+        if (p.startsWith("5902") && p.length()>=6 && (p.length()-6)%8==0) {
+            for (int i=6;i+8<=p.length();i+=8) {
+                int a=Integer.parseInt(p.substring(i,i+2),16), b=Integer.parseInt(p.substring(i+2,i+4),16), status=Integer.parseInt(p.substring(i+6,i+8),16);
+                if ((a|b)==0 || (status & 0x0D)==0) continue; // only active, pending or stored faults; 0x40 etc. = test not run yet
+                String code=String.format(Locale.ROOT,"%c%X%X%02X","PCBU".charAt(a>>6),(a>>4)&3,a&15,b);
+                String state=((status&1)!=0 ? "activo ahora " : "")+((status&8)!=0 ? "guardado " : "")+((status&4)!=0 ? "pendiente " : "");
+                m.codes.add(code+"-"+p.substring(i+4,i+6)+" · "+(state.isEmpty()?"estado 0x"+p.substring(i+6,i+8):state.trim())+" · "+description(code));
+            } return true;
+        }
+        return false;
+    }
     private void engineDetails(ObdService.Link link, Report r) throws Exception {
         byte[] b=ObdService.ElmParser.parsePid(cmd(link,"0101"),1,4);
         if (b != null) {
-            StringBuilder s=new StringBuilder("MIL "+((b[0]&128)!=0?"encendida":"apagada")+" · "+(b[0]&127)+" códigos\n");
+            int count = b[0]&127;
+            StringBuilder s=new StringBuilder("MIL "+((b[0]&128)!=0?"encendida":"apagada")+" · "+count+(count == 1 ? " código\n" : " códigos\n"));
             String[] names={"Fallas de encendido","Sistema de combustible","Componentes integrales"};
             for(int i=0;i<3;i++) s.append(names[i]).append(": ").append((b[1]&(1<<i))==0?"no aplica":(b[1]&(1<<(i+4)))!=0?"no listo":"listo").append('\n');
             String[] spark={"Catalizador","Catalizador calentado","Sistema evaporativo","Aire secundario","Refrigerante de A/C","Sensor de oxígeno","Calentador de sensor de oxígeno","EGR/VVT"};

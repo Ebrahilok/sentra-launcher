@@ -591,7 +591,16 @@ public class MainActivity extends Activity {
         FrameLayout card = card();
         card.setClipToOutline(true);
         map = new MapTileView(this);
+        map.setTraffic(getSharedPreferences("ui", MODE_PRIVATE).getBoolean("traffic", false));
         card.addView(map, match());
+        View trafficButton = smallButton("Tráfico", v -> { boolean enabled = !getSharedPreferences("ui", MODE_PRIVATE).getBoolean("traffic", false); getSharedPreferences("ui", MODE_PRIVATE).edit().putBoolean("traffic", enabled).apply(); map.setTraffic(enabled); ((TextView) v).setAlpha(enabled ? 1f : 0.6f); });
+        trafficButton.setAlpha(getSharedPreferences("ui", MODE_PRIVATE).getBoolean("traffic", false) ? 1f : 0.6f);
+        FrameLayout.LayoutParams trafficLp = new FrameLayout.LayoutParams(-2, px(40), Gravity.TOP | Gravity.CENTER_HORIZONTAL); trafficLp.topMargin = px(14); card.addView(trafficButton, trafficLp);
+        LinearLayout navBand = new LinearLayout(this); navBand.setOrientation(LinearLayout.HORIZONTAL); navBand.setPadding(px(12), px(8), px(12), px(8)); navBand.setBackgroundColor(t.card); navBand.setOnClickListener(v -> openNavigation());
+        ImageView navArrow = new ImageView(this); navBand.addView(navArrow, new LinearLayout.LayoutParams(px(60), px(60)));
+        LinearLayout navText = new LinearLayout(this); navText.setOrientation(LinearLayout.VERTICAL); TextView navMain = text("", 20, t.text, "sans-serif-medium"); TextView navDetail = text("", 16, t.muted, "sans-serif-medium"); navText.addView(navMain); navText.addView(navDetail); navBand.addView(navText, new LinearLayout.LayoutParams(0, -2, 1));
+        FrameLayout.LayoutParams navLp = new FrameLayout.LayoutParams(-1, -2, Gravity.TOP); navLp.topMargin = px(62); navLp.rightMargin = px(65); card.addView(navBand, navLp);
+        Runnable updateNav = new Runnable() { public void run() { if (!navBand.isAttachedToWindow()) return; CompanionServer.Nav n = CompanionServer.navigation(); navBand.setVisibility(n == null ? View.GONE : View.VISIBLE); if (n != null) { navMain.setText(n.title + (n.text.isEmpty() ? "" : "\n" + n.text)); navDetail.setText(n.subText + (n.eta.isEmpty() ? "" : "  " + n.eta)); navArrow.setImageBitmap(CompanionServer.navIcon()); } navBand.postDelayed(this, 1000); } }; navBand.post(updateNav);
         // navigation: Waze when there is internet, an offline maps app when there is not (no Android Auto)
         map.setOnClickListener(v -> openNavigation());
 
@@ -1200,7 +1209,7 @@ public class MainActivity extends Activity {
         }
         for (CarScan.Module module : report.modules) {
             if (!module.answered) continue;
-            String summary = !module.answered ? "no contestó" : !module.note.isEmpty() && module.codes.isEmpty() ? "lectura incompleta" : module.codes.isEmpty() ? "✔ sin códigos" : "⚠ " + module.codes.size() + " códigos";
+            String summary = !module.answered ? "no contestó" : !module.note.isEmpty() && module.codes.isEmpty() ? "lectura incompleta" : module.codes.isEmpty() ? "✔ sin códigos" : "⚠ " + module.codes.size() + (module.codes.size() == 1 ? " código" : " códigos");
             TextView row = text(module.name() + " · " + summary, 20, module.codes.isEmpty() ? t.text : t.warn, "sans-serif-medium");
             row.setPadding(px(12), px(14), px(12), px(14)); row.setBackgroundColor(t.halo);
             row.setOnClickListener(v -> showDiagnosticModule(module));
@@ -2067,7 +2076,7 @@ public class MainActivity extends Activity {
 
     /** Waze needs internet to search and route; without it, an offline maps app if there is one. */
     private void openNavigation() {
-        if (online() && openPackage(WAZE)) return;
+        if ((online() || CompanionServer.proxy() != null) && openPackage(WAZE)) return;
         for (String pkg : OFFLINE_NAV) if (openPackage(pkg)) return;
         if (openPackage(WAZE)) {
             Toast.makeText(this, "Sin internet: Waze no puede buscar rutas. Activa el hotspot del teléfono.",

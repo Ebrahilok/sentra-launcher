@@ -155,3 +155,8 @@ Si se puede manejar sin mirar la pantalla más de un segundo, está bien hecho.
   y llegó una canción (Ghosts Between Us). Con señal débil (−67/−80 dBm) muchas peticiones fallan por timeout: el
   estéreo no resolvía el ARP del teléfono. Repetir la prueba dentro del carro.
 - Ojo: Android Auto del teléfono volvió a abrir SPP hacia el estéreo (uid gearhead). Si el OBD vuelve a fallar, es esto.
+- 17:2x: estéreo reiniciado → OBD volvió (Android Auto en el teléfono: sin permiso BT + detenido; no se puede
+  desactivar, es app de sistema en Xiaomi). Escaneo completo con motor encendido: Motor pendiente **P0101** (MAF),
+  ABS C1103/C1104 (sensores de rueda, ya conocidos), CVT con muchos registros. La app no parseaba bien las respuestas
+  multi-cuadro → encargo `escaner-multicuadro.md`. Dock: CarPlay fuera (sigue en Apps), entra Bitácora. Hora 12 h.
+- Encargo en curso a Codex: `internet-y-navegacion.md` (proxy por el teléfono, tráfico TomTom, tarjeta de navegación).
