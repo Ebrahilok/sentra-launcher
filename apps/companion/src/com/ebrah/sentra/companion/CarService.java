@@ -42,6 +42,8 @@ public class CarService extends Service {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private ConnectivityManager cm; private ConnectivityManager.NetworkCallback callback;
     private volatile Network network; private volatile String gateway = "192.168.43.1";
+    private final java.util.concurrent.atomic.AtomicInteger sendSeq = new java.util.concurrent.atomic.AtomicInteger();
+    private volatile String lastKey = "";
     private final Runnable tick = new Runnable() { public void run() { MediaController c = MusicListener.selected; PlaybackState p = c == null ? null : c.getPlaybackState(); if (p != null && p.getState() == PlaybackState.STATE_PLAYING) send(); handler.postDelayed(this, 5000); } };
     static void start(Context c, String action) {
         try { c.startForegroundService(new Intent(c, CarService.class).setAction(action)); }
@@ -100,16 +102,23 @@ public class CarService extends Service {
         long pos = Math.max(0, state.getPosition());
         if (playing && state.getLastPositionUpdateTime() > 0) pos += (long) ((SystemClock.elapsedRealtime() - state.getLastPositionUpdateTime()) * state.getPlaybackSpeed());
         final long position = Math.max(0, pos), duration = Math.max(0, m.getLong(MediaMetadata.METADATA_KEY_DURATION));
+        final int seq = sendSeq.incrementAndGet();
         worker.execute(() -> {
-            if (network != n) return;
+            // only the newest state matters: skip sends that were queued behind a slow one
+            if (network != n || seq != sendSeq.get()) return;
             try {
                 JSONObject json = new JSONObject().put("title", title).put("artist", artist).put("album", album).put("durationMs", duration)
                         .put("positionMs", position).put("playing", playing).put("app", c.getPackageName()).put("sentAt", System.currentTimeMillis());
+                String key = artist + "|" + title;
+                boolean newSong = !key.equals(lastKey);
+                // new song: push the cover right away instead of waiting for the stereo to ask
+                byte[] art = newSong ? artwork(m, n) : null;
+                if (art != null) { post(n, host, "/art", art, "image/jpeg", artist, title); lastKey = key; }
                 byte[] response = post(n, host, "/now", json.toString().getBytes(StandardCharsets.UTF_8), "application/json", null, null);
                 status("song", title + (artist.isEmpty() ? "" : " — " + artist));
-                if (new JSONObject(new String(response, StandardCharsets.UTF_8)).optBoolean("needArt") && network == n) {
-                    byte[] art = artwork(m, n); if (art != null) post(n, host, "/art", art, "image/jpeg", artist, title);
-                }
+                if (art == null && new JSONObject(new String(response, StandardCharsets.UTF_8)).optBoolean("needArt") && network == n) {
+                    art = artwork(m, n); if (art != null) { post(n, host, "/art", art, "image/jpeg", artist, title); lastKey = key; }
+                } else if (art == null) lastKey = key;
             } catch (Exception e) { Log.w("SentraCompanion", "No se pudo enviar al carro", e); }
         });
     }
@@ -150,7 +159,7 @@ public class CarService extends Service {
     private static byte[] post(Network network, String host, String path, byte[] bytes, String type, String artist, String title) throws Exception {
         HttpURLConnection conn = (HttpURLConnection) network.openConnection(new URL("http://" + host + ":8765" + path));
         try {
-            conn.setConnectTimeout(4000); conn.setReadTimeout(4000); conn.setRequestMethod("POST"); conn.setDoOutput(true); conn.setFixedLengthStreamingMode(bytes.length); conn.setRequestProperty("Content-Type", type);
+            conn.setConnectTimeout(2500); conn.setReadTimeout(4000); conn.setRequestMethod("POST"); conn.setDoOutput(true); conn.setFixedLengthStreamingMode(bytes.length); conn.setRequestProperty("Content-Type", type);
             if (artist != null) { conn.setRequestProperty("X-Artist", URLEncoder.encode(artist, "UTF-8")); conn.setRequestProperty("X-Title", URLEncoder.encode(title, "UTF-8")); }
             try (OutputStream out = conn.getOutputStream()) { out.write(bytes); }
             if (conn.getResponseCode() != 200) throw new java.io.IOException("HTTP " + conn.getResponseCode());

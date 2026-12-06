@@ -57,11 +57,14 @@ public class CompanionServer extends Service {
         try (ServerSocket listener = new ServerSocket(8765)) {
             server = listener;
             while (!listener.isClosed()) {
-                try (Socket socket = listener.accept()) {
-                    if (!privateAddress(socket)) continue;
-                    socket.setSoTimeout(4000);
-                    handle(socket);
-                } catch (Exception e) { if (!listener.isClosed()) Log.w("SentraCompanion", "Solicitud inválida", e); }
+                final Socket socket;
+                try { socket = listener.accept(); } catch (Exception e) { if (!listener.isClosed()) Log.w("SentraCompanion", "accept", e); continue; }
+                if (!privateAddress(socket)) { try { socket.close(); } catch (Exception ignored) { } continue; }
+                // one thread per request: a stalled phone connection must not delay the next song
+                new Thread(() -> {
+                    try (Socket s = socket) { s.setSoTimeout(4000); handle(s); }
+                    catch (Exception e) { Log.w("SentraCompanion", "Solicitud inválida: " + e); }
+                }, "companion-req").start();
             }
         } catch (Exception e) { Log.w("SentraCompanion", "Servidor detenido", e); }
     }
