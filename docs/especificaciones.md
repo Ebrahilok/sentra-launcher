@@ -250,6 +250,21 @@ El acceso a notificaciones permite leer título, texto y subtexto de Google Maps
 Las notificaciones y sus campos dependen de la versión y configuración de cada app; una notificación persistente de Maps o Waze podría no ser una ruta y la hora de llegada puede venir dentro de cualquiera de los textos. No se inventa una distancia ni una hora. Falta comprobar los formatos, iconos y eliminación de notificaciones con ambas apps en el teléfono. El protocolo local no está autenticado: cualquier cliente admitido por el servidor puede enviar navegación.
 
 
+### Modo mapa, búsqueda, sincronía y avisos
+
+El botón Agrandar recuerda el modo en preferencias locales. El mapa ocupa la mayor parte de la zona central; velocidad y música permanecen en una columna y el dock se conserva. Reducir vuelve a la vista normal. La barra inferior muestra velocidad GPS, km/l instantáneo OBD cuando hay lectura reciente y los textos de navegación recibidos; no deduce distancia ni hora. Centrar vuelve al carro. Buscar y Avisos abren listas; el historial local conserva hasta diez consultas.
+
+La búsqueda usa TomTom Search con `tomtom.key` del almacenamiento externo privado. Sin llave usa Nominatim con `User-Agent: SentraLauncher/1.0` y como máximo una solicitud por segundo. Usa el proxy del teléfono cuando está disponible. Cada resultado puede marcarse y solicitar navegación al teléfono o abrir Waze en el estéreo. La distancia es en línea recta y requiere GPS reciente. Si falla la consulta se muestra el mensaje de conexión.
+
+El servidor local sigue sujeto a las restricciones de red descritas arriba y no autentica los mensajes:
+
+- `GET /pending` devuelve `{name,lat,lon,id}` o `{}`. Solo hay un destino pendiente; otro lo reemplaza. Companion lo consulta cada cinco segundos y crea una notificación prioritaria con acciones para Google Maps y Waze. `POST /pending/ack` con `{id}` elimina únicamente el destino correspondiente después de publicar la notificación. El permiso de notificaciones del teléfono puede ser necesario.
+- `POST /place` recibe `{name,lat?,lon?,text}`. Companion acepta texto compartido de otras aplicaciones y extrae coordenadas presentes en enlaces compatibles; si no aparecen, envía el texto o enlace para buscarlo. Los enlaces cortos dependen de que el buscador pueda resolver el texto compartido.
+- Con «Mostrar avisos en el carro» activado (valor inicial), Companion envía avisos nuevos por `POST /notify` con `{app,appName,title,text,at,key}`. Excluye Companion, navegación, reproducción, avisos persistentes y resúmenes de grupo; limita los textos a 200 caracteres. El estéreo guarda los últimos 20 solo en memoria y muestra un aviso breve durante cinco segundos. Con velocidad superior a 10 km/h o GPS no disponible oculta el texto completo; si cambia ese estado mientras está abierta la lista, la cierra.
+
+Por verificar en dispositivos: diseño y animación en 1280×720, búsqueda con y sin proxy y llave, enlaces compartidos de cada versión de Maps/Waze, permisos y acciones de notificación, renovación de GPS y filtrado de avisos. Las apps pueden usar formatos distintos o enlaces cortos que el geocodificador no interprete. Los datos de búsqueda y destinos enviados al proveedor de geocodificación quedan sujetos a su servicio.
+
+
 ## Bitácora
 
 El servicio OBD registra en `bitacora.db` del launcher. `drivers` conserva dirección Bluetooth, nombre original y nombre editable, primera y última vez; `trips` guarda inicio y fin, conductor inicial, kilómetros, litros, máximos, promedio, ralentí, maniobras, códigos y extremos GPS; `samples` guarda cada dos segundos las lecturas disponibles del motor, ubicación y conductor; `events` guarda cambios de conductor, códigos nuevos, temperatura alta y maniobras bruscas. Los valores desconocidos se guardan vacíos. Las muestras de viajes terminados hace más de 365 días se eliminan; sus resúmenes y eventos permanecen.

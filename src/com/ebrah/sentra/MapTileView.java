@@ -35,6 +35,9 @@ public class MapTileView extends View {
     private boolean fix = false, hasBearing = false;
     private int zoom = 15;
     private boolean traffic;
+    private Double destLat, destLon; private boolean follow = true;
+    public void destination(double la, double lo) { destLat = la; destLon = lo; follow = false; showLat = la; showLon = lo; invalidate(); }
+    public void centerCar() { follow = true; invalidate(); }
     private final java.util.Map<String, Long> attempts = new java.util.concurrent.ConcurrentHashMap<>();
     private final java.util.Map<String, Long> trafficTimes = new java.util.concurrent.ConcurrentHashMap<>();
     private String trafficKey = "";
@@ -84,9 +87,9 @@ public class MapTileView extends View {
         c.drawColor(t.day ? 0xFFF2EFE9 : 0xFF1E1F23);
 
         // smooth follow
-        showLat += (lat - showLat) * 0.15;
-        showLon += (lon - showLon) * 0.15;
-        boolean moving = Math.abs(lat - showLat) > 1e-7 || Math.abs(lon - showLon) > 1e-7;
+        if (follow) showLat += (lat - showLat) * 0.15;
+        if (follow) showLon += (lon - showLon) * 0.15;
+        boolean moving = follow && (Math.abs(lat - showLat) > 1e-7 || Math.abs(lon - showLon) > 1e-7);
 
         String[] layers = t.day ? new String[]{"World_Light_Gray_Base", "World_Light_Gray_Reference"}
                 : new String[]{"World_Dark_Gray_Base", "World_Dark_Gray_Reference"};
@@ -109,7 +112,8 @@ public class MapTileView extends View {
         }
 
         // position marker
-        float mx = w / 2f, my = h / 2f;
+        if (destLat != null) { float dx = (float)(worldX(destLon, zoom) - left), dy = (float)(worldY(destLat, zoom) - top); paint.setColor(0xFFE34D42); paint.setStyle(Paint.Style.FILL); c.drawCircle(dx, dy, 12, paint); paint.setColor(0xFFFFFFFF); c.drawCircle(dx, dy, 5, paint); }
+        float mx = (float)(worldX(lon, zoom) - left), my = (float)(worldY(lat, zoom) - top);
         long now = System.currentTimeMillis();
         float ph = ((now - pulseStart) % 2000) / 2000f;
         paint.setStyle(Paint.Style.FILL);

@@ -32,6 +32,7 @@ public class MainActivity extends Activity {
         password = new EditText(this); password.setHint("Contraseña de SentraCarro"); password.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD); password.setText(p.getString("password", "")); box.addView(password);
         bluetooth = new EditText(this); bluetooth.setHint("Nombre Bluetooth del carro"); bluetooth.setSingleLine(); bluetooth.setText(p.getString("bluetooth", "BLINK")); box.addView(bluetooth);
         android.widget.Switch share = new android.widget.Switch(this); share.setText("Compartir internet con el carro"); share.setChecked(p.getBoolean("shareInternet", true)); box.addView(share); share.setOnCheckedChangeListener((v, checked) -> { p.edit().putBoolean("shareInternet", checked).apply(); CarService.proxyChanged(); });
+        android.widget.Switch notices = new android.widget.Switch(this); notices.setText("Mostrar avisos en el carro"); notices.setChecked(p.getBoolean("showNotices", true)); box.addView(notices); notices.setOnCheckedChangeListener((v, checked) -> p.edit().putBoolean("showNotices", checked).apply());
         Button save = new Button(this); save.setText("Guardar configuración"); box.addView(save); save.setOnClickListener(v -> save());
         Button access = new Button(this); access.setText("Dar acceso a notificaciones"); box.addView(access); access.setOnClickListener(v -> { save(); startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)); });
         Button connect = new Button(this); connect.setText("Conectar ahora"); box.addView(connect); connect.setOnClickListener(v -> { save(); if (requestPermissionsIfNeeded()) CarService.start(this, CarService.CONNECT); else connectAfterPermissions = true; });
@@ -45,6 +46,7 @@ public class MainActivity extends Activity {
         java.util.ArrayList<String> needed = new java.util.ArrayList<>();
         if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) needed.add(Manifest.permission.ACCESS_FINE_LOCATION);
         if (Build.VERSION.SDK_INT >= 31 && checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) needed.add(Manifest.permission.BLUETOOTH_CONNECT);
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) needed.add("android.permission.POST_NOTIFICATIONS");
         if (!needed.isEmpty()) { requestPermissions(needed.toArray(new String[0]), 1); return false; }
         return true;
     }

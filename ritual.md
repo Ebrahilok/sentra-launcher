@@ -182,7 +182,8 @@ Si se puede manejar sin mirar la pantalla más de un segundo, está bien hecho.
 
 ### Encargo en curso: mapa grande tipo Android Auto (2026-12-05 ~18:00)
 - Encargo: `docs/encargos-codex/mapa-grande-tipo-android-auto.md`. Codex lo estaba haciendo en la PC Linux
-  (clon de trabajo en el scratchpad); **si al retomar no hay commit con este trabajo, volver a lanzar el encargo**.
+  (clon de trabajo en el scratchpad). **Terminado y en GitHub, SIN COMPILAR** (la laptop estaba sin batería):
+  al retomar, primero `build.ps1 -App launcher` y `-App companion`, corregir errores de compilación si hay.
 - Resumen: modo mapa (mapa ~70 %, velocidad y música encogidas a un lado, sin temperatura), barra inferior con
   velocidad/km/l/próxima vuelta/ETA, pestaña Buscar (TomTom Search con `tomtom.key`, si no Nominatim), pestaña
   Avisos (notificaciones del teléfono; con > 10 km/h solo app + título), sincronía: carro → teléfono por

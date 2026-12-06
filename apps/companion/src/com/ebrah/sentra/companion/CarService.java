@@ -48,7 +48,7 @@ public class CarService extends Service {
     static String traffic() { CarService s = instance; long n = s == null ? 0 : s.previousBytes + (s.proxy == null ? 0 : s.proxy.bytes.get()); return n < 1048576 ? (n / 1024) + " KB" : String.format(java.util.Locale.ROOT, "%.1f MB", n / 1048576.0); }
     private void updateProxy() { if (proxy != null) { proxy.close(); previousBytes += proxy.bytes.get(); proxy = null; } if (network == null || links == null || !getSharedPreferences("config", MODE_PRIVATE).getBoolean("shareInternet", true)) return; for (android.net.LinkAddress a : links.getLinkAddresses()) if (a.getAddress() instanceof Inet4Address && !a.getAddress().isLoopbackAddress()) { try { proxy = new PhoneProxy(cm, network, a); } catch (Exception e) { Log.w("SentraCompanion", "No se pudo iniciar proxy", e); } break; } }
     private volatile String lastKey = "";
-    private final Runnable tick = new Runnable() { public void run() { MediaController c = MusicListener.selected; PlaybackState p = c == null ? null : c.getPlaybackState(); send(); sendNav(); handler.postDelayed(this, 5000); } };
+    private final Runnable tick = new Runnable() { public void run() { MediaController c = MusicListener.selected; PlaybackState p = c == null ? null : c.getPlaybackState(); send(); sendNav(); pollPending(); handler.postDelayed(this, 5000); } };
     static void start(Context c, String action) {
         try { c.startForegroundService(new Intent(c, CarService.class).setAction(action)); }
         catch (RuntimeException e) { Log.w("SentraCompanion", "No se pudo iniciar la conexión", e); }
@@ -126,6 +126,20 @@ public class CarService extends Service {
             } catch (Exception e) { Log.w("SentraCompanion", "No se pudo enviar al carro", e); }
         });
     }
+    static void sendNotice(JSONObject j) { CarService s = instance; if (s != null) s.sendJson("/notify", j); }
+    static boolean sendPlace(JSONObject j) { CarService s = instance; if (s == null || s.network == null) return false; final Network n = s.network; final String host = s.gateway; s.worker.execute(() -> { try { if (s.network != n) throw new java.io.IOException(); post(n, host, "/place", j.toString().getBytes(StandardCharsets.UTF_8), "application/json", null, null); s.handler.post(() -> android.widget.Toast.makeText(s, "Destino enviado al carro", android.widget.Toast.LENGTH_SHORT).show()); } catch (Exception e) { s.handler.post(() -> android.widget.Toast.makeText(s, "No se pudo enviar: comparte otra vez", android.widget.Toast.LENGTH_LONG).show()); } }); return true; }
+    private void sendJson(String path, JSONObject j) { final Network n = network; final String host = gateway; if (n == null) return; worker.execute(() -> { try { if (network == n) post(n, host, path, j.toString().getBytes(StandardCharsets.UTF_8), "application/json", null, null); } catch (Exception e) { Log.w("SentraCompanion", "No se pudo enviar " + path); } }); }
+    private void pollPending() { final Network n = network; final String host = gateway; if (n == null) return; worker.execute(() -> { try {
+        HttpURLConnection c = (HttpURLConnection)n.openConnection(new URL("http://" + host + ":8765/pending")); c.setConnectTimeout(2500); c.setReadTimeout(4000); JSONObject j; try { if (c.getResponseCode()!=200) return; ByteArrayOutputStream out = new ByteArrayOutputStream(); try (InputStream in=c.getInputStream()) { byte[] b=new byte[1024]; int count; while ((count=in.read(b))!=-1) { if (out.size()+count>8192) return; out.write(b,0,count); } } j=new JSONObject(new String(out.toByteArray(), StandardCharsets.UTF_8)); } finally { c.disconnect(); }
+        String id=j.optString("id"), name=j.optString("name"); if (id.isEmpty() || !j.has("lat") || !j.has("lon")) return;
+        if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) return;
+        double lat=j.getDouble("lat"), lon=j.getDouble("lon"); String coords=lat+","+lon;
+        NotificationManager manager=getSystemService(NotificationManager.class); manager.createNotificationChannel(new NotificationChannel("destinations", "Destinos", NotificationManager.IMPORTANCE_HIGH));
+        Intent maps=new Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q="+coords)).setPackage("com.google.android.apps.maps"); Intent waze=new Intent(Intent.ACTION_VIEW, Uri.parse("https://waze.com/ul?ll="+coords+"&navigate=yes")).setPackage("com.waze");
+        int flags=android.app.PendingIntent.FLAG_UPDATE_CURRENT | (android.os.Build.VERSION.SDK_INT >= 23 ? android.app.PendingIntent.FLAG_IMMUTABLE : 0);
+        Notification notice=new Notification.Builder(this, "destinations").setSmallIcon(android.R.drawable.ic_dialog_map).setContentTitle("Navegar a " + name).setAutoCancel(true).setPriority(Notification.PRIORITY_HIGH).addAction(new Notification.Action.Builder(null, "Google Maps", android.app.PendingIntent.getActivity(this, 101, maps, flags)).build()).addAction(new Notification.Action.Builder(null, "Waze", android.app.PendingIntent.getActivity(this, 102, waze, flags)).build()).build();
+        manager.notify(25, notice); post(n, host, "/pending/ack", new JSONObject().put("id", id).toString().getBytes(StandardCharsets.UTF_8), "application/json", null, null);
+    } catch (Exception e) { Log.d("SentraCompanion", "Destino pendiente no disponible"); } }); }
     private void sendHeartbeat(Network n, String host) { worker.execute(() -> { if (network != n) return; try { JSONObject j = new JSONObject().put("proxyPort", proxy == null ? 0 : 8766); post(n, host, "/now", j.toString().getBytes(StandardCharsets.UTF_8), "application/json", null, null); } catch (Exception ignored) {} }); }
     static void navChanged() { CarService s = instance; if (s != null) s.handler.post(s::sendNav); }
     private byte[] lastIcon; private boolean iconSent;

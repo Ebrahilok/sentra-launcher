@@ -74,6 +74,8 @@ public class MainActivity extends Activity {
     private GaugeView gauge;
     private CompassView compass;
     private MapTileView map;
+    private TextView compactSpeed, compactTitle, mapInfo, noticePopup; private ImageView compactArt;
+    private PlaceSearch.Place selectedPlace; private long seenNoticeAt;
     private TextView mapStreet, mapArea;
     private TextView mSource, mTitle, mArtist, mElapsed, mDuration;
     private ImageView mArt;
@@ -298,6 +300,7 @@ public class MainActivity extends Activity {
             if (src != Src.SESSION) renderMedia();
             updateSheet();
             updateEngineAlerts();
+            updateMapExtras();
             ui.postDelayed(this, 500);
         }
     };
@@ -358,13 +361,24 @@ public class MainActivity extends Activity {
         mainLp.topMargin = px(14);
         content.addView(main, mainLp);
 
-        main.addView(buildGaugeCard(), new LinearLayout.LayoutParams(px(330), -1));
-        LinearLayout.LayoutParams mapLp = new LinearLayout.LayoutParams(px(400), -1);
-        mapLp.leftMargin = px(16);
-        main.addView(buildMapCard(), mapLp);
-        LinearLayout.LayoutParams mediaLp = new LinearLayout.LayoutParams(0, -1, 1f);
-        mediaLp.leftMargin = px(16);
-        main.addView(buildMediaCard(), mediaLp);
+        if (uiPrefs().getBoolean("mapExpanded", false)) {
+            View hiddenGauge = buildGaugeCard(); hiddenGauge.setVisibility(View.GONE); main.addView(hiddenGauge);
+            View hiddenMedia = buildMediaCard(); hiddenMedia.setVisibility(View.GONE); main.addView(hiddenMedia);
+            main.addView(buildMapCard(), new LinearLayout.LayoutParams(0, -1, 0.72f));
+            LinearLayout side = new LinearLayout(this); side.setOrientation(LinearLayout.VERTICAL);
+            LinearLayout.LayoutParams sideLp = new LinearLayout.LayoutParams(0, -1, 0.28f); sideLp.leftMargin = px(16); main.addView(side, sideLp);
+            FrameLayout speedCard = card(); compactSpeed = text("-- km/h", 48, t.text, "sans-serif-medium"); compactSpeed.setGravity(Gravity.CENTER); speedCard.addView(compactSpeed, match()); side.addView(speedCard, new LinearLayout.LayoutParams(-1, 0, 0.42f));
+            FrameLayout music = card(); LinearLayout col = new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL); col.setGravity(Gravity.CENTER); col.setPadding(px(10), px(8), px(10), px(8)); music.addView(col, match());
+            compactArt = new ImageView(this); compactArt.setScaleType(ImageView.ScaleType.CENTER_CROP); col.addView(compactArt, new LinearLayout.LayoutParams(px(64), px(64)));
+            compactTitle = text("Música", 18, t.text, "sans-serif-medium"); compactTitle.setMaxLines(2); compactTitle.setEllipsize(TextUtils.TruncateAt.END); compactTitle.setGravity(Gravity.CENTER); col.addView(compactTitle, new LinearLayout.LayoutParams(-1, -2));
+            LinearLayout controls = new LinearLayout(this); controls.setGravity(Gravity.CENTER); controls.addView(iconButton(Glyph.PLAY, px(27), v -> togglePlay()), new LinearLayout.LayoutParams(px(60), px(55))); controls.addView(iconButton(Glyph.NEXT, px(27), v -> mediaKey(KeyEvent.KEYCODE_MEDIA_NEXT)), new LinearLayout.LayoutParams(px(60), px(55))); col.addView(controls);
+            LinearLayout.LayoutParams musicLp = new LinearLayout.LayoutParams(-1, 0, 0.58f); musicLp.topMargin = px(12); side.addView(music, musicLp);
+        } else {
+            compactSpeed = null; compactTitle = null; compactArt = null;
+            main.addView(buildGaugeCard(), new LinearLayout.LayoutParams(px(330), -1));
+            LinearLayout.LayoutParams mapLp = new LinearLayout.LayoutParams(px(400), -1); mapLp.leftMargin = px(16); main.addView(buildMapCard(), mapLp);
+            LinearLayout.LayoutParams mediaLp = new LinearLayout.LayoutParams(0, -1, 1f); mediaLp.leftMargin = px(16); main.addView(buildMediaCard(), mediaLp);
+        }
 
         LinearLayout.LayoutParams dockLp = new LinearLayout.LayoutParams(-1, px(148));
         dockLp.topMargin = px(18);
@@ -602,8 +616,15 @@ public class MainActivity extends Activity {
         FrameLayout.LayoutParams navLp = new FrameLayout.LayoutParams(-1, -2, Gravity.TOP); navLp.topMargin = px(62); navLp.rightMargin = px(65); card.addView(navBand, navLp);
         Runnable updateNav = new Runnable() { public void run() { if (!navBand.isAttachedToWindow()) return; CompanionServer.Nav n = CompanionServer.navigation(); navBand.setVisibility(n == null ? View.GONE : View.VISIBLE); if (n != null) { navMain.setText(n.title + (n.text.isEmpty() ? "" : "\n" + n.text)); navDetail.setText(n.subText + (n.eta.isEmpty() ? "" : "  " + n.eta)); navArrow.setImageBitmap(CompanionServer.navIcon()); } navBand.postDelayed(this, 1000); } }; navBand.post(updateNav);
         // navigation: Waze when there is internet, an offline maps app when there is not (no Android Auto)
-        map.setOnClickListener(v -> openNavigation());
+        map.setOnClickListener(v -> toggleMapMode());
 
+        boolean expanded = uiPrefs().getBoolean("mapExpanded", false);
+        if (selectedPlace != null) map.destination(selectedPlace.lat, selectedPlace.lon);
+        LinearLayout actions = new LinearLayout(this); actions.setOrientation(LinearLayout.HORIZONTAL);
+        actions.addView(pill(expanded ? "Reducir" : "Agrandar", v -> toggleMapMode()), new LinearLayout.LayoutParams(-2, -1));
+        if (expanded) { actions.addView(pill("Buscar", v -> searchDialog()), new LinearLayout.LayoutParams(-2, -1)); actions.addView(pill("Avisos", v -> noticesDialog()), new LinearLayout.LayoutParams(-2, -1)); actions.addView(pill("Centrar", v -> map.centerCar()), new LinearLayout.LayoutParams(-2, -1)); }
+        FrameLayout.LayoutParams actionLp = new FrameLayout.LayoutParams(-2, px(42), Gravity.BOTTOM | Gravity.RIGHT); actionLp.bottomMargin = px(55); actionLp.rightMargin = px(12); card.addView(actions, actionLp);
+        noticePopup = text("", 18, t.text, "sans-serif-medium"); noticePopup.setPadding(px(12), px(8), px(12), px(8)); noticePopup.setBackgroundColor(t.card); noticePopup.setVisibility(View.GONE); FrameLayout.LayoutParams popupLp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL); popupLp.topMargin = px(62); card.addView(noticePopup, popupLp);
         // top label
         TextView label = text("UBICACIÓN", 12, t.text, "sans-serif-medium");
         label.setLetterSpacing(0.3f);
@@ -644,9 +665,39 @@ public class MainActivity extends Activity {
         mapArea.setEllipsize(TextUtils.TruncateAt.END);
         panel.addView(mapStreet);
         panel.addView(mapArea);
+        if (expanded) { mapInfo = text("", 16, t.text, "sans-serif-medium"); panel.removeAllViews(); panel.addView(mapInfo); } else mapInfo = null;
         card.addView(panel, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
         return card;
     }
+
+    private void toggleMapMode() {
+        uiPrefs().edit().putBoolean("mapExpanded", !uiPrefs().getBoolean("mapExpanded", false)).apply();
+        android.transition.TransitionManager.beginDelayedTransition((ViewGroup) getWindow().getDecorView(), new android.transition.AutoTransition().setDuration(220));
+        View next = buildUi(); next.setAlpha(0f); setContentView(next); next.animate().alpha(1f).setDuration(220).start(); renderMedia(); updateFuel(); updateClock(); pushLocationToMap();
+    }
+    private void updateMapExtras() {
+        if (compactSpeed != null) { boolean fix = SystemClock.elapsedRealtime() - lastFixAt < 5000; compactSpeed.setText(fix ? Math.round(lastSpeed) + " km/h" : "-- km/h"); compactTitle.setText(mTitle.getText()); compactArt.setImageDrawable(mArt.getDrawable()); }
+        if (mapInfo != null) { ObdService.Data d = ObdService.last(); boolean fresh = d.connected && SystemClock.elapsedRealtime() - d.updatedAt < 45000; String fuel = fresh && d.kmlNow > 0 ? String.format(es, "%.1f km/l", Math.min(d.kmlNow, 99.9f)) : "-- km/l"; CompanionServer.Nav n = CompanionServer.navigation(); mapInfo.setText((SystemClock.elapsedRealtime() - lastFixAt < 5000 ? Math.round(lastSpeed) + " km/h" : "-- km/h") + "   ·   " + fuel + (n == null ? "" : "   ·   " + n.title + "  " + n.text + "  " + n.subText + "  " + n.eta)); }
+        org.json.JSONObject place = CompanionServer.takePlace(); if (place != null) { if (place.has("lat") && place.has("lon")) { double la=place.optDouble("lat", 999), lo=place.optDouble("lon", 999); if (Math.abs(la)<=90 && Math.abs(lo)<=180) selectPlace(new PlaceSearch.Place(place.optString("name", "Lugar"), place.optString("text"), la, lo)); } else { String query=place.optString("text"); if (!query.isEmpty()) runSearch(query, true); } }
+        List<org.json.JSONObject> notices = CompanionServer.notices(); if (!notices.isEmpty()) { org.json.JSONObject n=notices.get(notices.size()-1); long at=n.optLong("at"); if (at != seenNoticeAt) { seenNoticeAt=at; noticePopup.setText(n.optString("appName") + " · " + n.optString("title")); noticePopup.setVisibility(View.VISIBLE); TextView popup=noticePopup; popup.postDelayed(() -> popup.setVisibility(View.GONE), 5000); } }
+    }
+    private void searchDialog() {
+        LinearLayout box = new LinearLayout(this); box.setPadding(px(20),px(10),px(20),px(10)); box.setOrientation(LinearLayout.VERTICAL);
+        EditText input = new EditText(this); input.setSingleLine(); input.setTextSize(22); input.setHint("Buscar lugar"); box.addView(input);
+        LinearLayout history = new LinearLayout(this); history.setOrientation(LinearLayout.VERTICAL); box.addView(history);
+        try { org.json.JSONArray a=new org.json.JSONArray(uiPrefs().getString("searchHistory", "[]")); for (int i=0;i<a.length();i++) { String q=a.optString(i); TextView row=text(q,20,Theme.T.text,"sans-serif-medium"); row.setPadding(0,px(10),0,px(10)); row.setOnClickListener(v -> input.setText(q)); history.addView(row); } } catch (Exception ignored) {}
+        new AlertDialog.Builder(this).setTitle("Buscar").setView(box).setNegativeButton("Cerrar", null).setPositiveButton("Buscar", (d,w) -> { String q=input.getText().toString().trim(); if (!q.isEmpty()) runSearch(q,false); }).show();
+    }
+    private void runSearch(String q, boolean shared) {
+        if (!shared) { try { org.json.JSONArray old=new org.json.JSONArray(uiPrefs().getString("searchHistory", "[]")), next=new org.json.JSONArray(); next.put(q); for (int i=0;i<old.length() && next.length()<10;i++) if (!q.equalsIgnoreCase(old.optString(i))) next.put(old.optString(i)); uiPrefs().edit().putString("searchHistory",next.toString()).apply(); } catch (Exception ignored) {} }
+        Toast.makeText(this,"Buscando…",Toast.LENGTH_SHORT).show(); double la=lat, lo=lon;
+        bg.execute(() -> { try { List<PlaceSearch.Place> found=PlaceSearch.search(this,q,la,lo); ui.post(() -> { if (isFinishing()) return; if (found.isEmpty()) { Toast.makeText(this,"Sin resultados",Toast.LENGTH_LONG).show(); return; } if (shared) { selectPlace(found.get(0)); return; } String[] names=new String[found.size()]; for(int i=0;i<names.length;i++) names[i]=found.get(i).name + "\n" + found.get(i).address; new AlertDialog.Builder(this).setTitle("Resultados").setItems(names,(d,which)->selectPlace(found.get(which))).setNegativeButton("Cerrar",null).show(); }); } catch (Exception e) { ui.post(() -> Toast.makeText(this,"Sin internet: conecta el teléfono",Toast.LENGTH_LONG).show()); } });
+    }
+    private void selectPlace(PlaceSearch.Place p) {
+        selectedPlace=p; if (map != null) map.destination(p.lat,p.lon); float[] distance=new float[1]; Location.distanceBetween(lat,lon,p.lat,p.lon,distance); String dist=SystemClock.elapsedRealtime()-lastFixAt<5000 ? String.format(es,"%.1f km en línea recta",distance[0]/1000f) : "Distancia no disponible";
+        new AlertDialog.Builder(this).setTitle(p.name).setMessage(p.address + "\n" + dist).setPositiveButton("Navegar en el teléfono", (d,w) -> { try { CompanionServer.destination(new org.json.JSONObject().put("name",p.name).put("lat",p.lat).put("lon",p.lon).put("id",java.util.UUID.randomUUID().toString())); Toast.makeText(this,"Destino listo para el teléfono",Toast.LENGTH_SHORT).show(); } catch(Exception ignored) {} }).setNeutralButton("Abrir en Waze del estéreo", (d,w) -> { try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("waze://?ll="+p.lat+","+p.lon+"&navigate=yes")).setPackage("com.waze")); } catch (Exception e) { Toast.makeText(this,"Waze no está disponible",Toast.LENGTH_SHORT).show(); } }).setNegativeButton("Cerrar",null).show();
+    }
+    private void noticesDialog() { List<org.json.JSONObject> list=CompanionServer.notices(); String[] rows=new String[list.size()]; boolean moving=lastFixAt == 0 || SystemClock.elapsedRealtime()-lastFixAt>=5000 || lastSpeed>10; for(int i=0;i<rows.length;i++) { org.json.JSONObject n=list.get(rows.length-i-1); rows[i]=n.optString("appName") + " · " + n.optString("title") + (moving || n.optString("text").isEmpty() ? "" : "\n" + n.optString("text")); } AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Avisos").setItems(rows,(d,w)->{}).setNegativeButton("Cerrar",null).show(); if (!moving) { Runnable guard = new Runnable() { public void run() { if (!dialog.isShowing()) return; if (lastFixAt == 0 || SystemClock.elapsedRealtime()-lastFixAt>=5000 || lastSpeed>10) dialog.dismiss(); else ui.postDelayed(this, 500); } }; ui.postDelayed(guard, 500); } }
 
     private void pushLocationToMap() {
         if (map == null) return;

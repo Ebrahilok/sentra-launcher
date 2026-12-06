@@ -14,8 +14,16 @@ public class MusicListener extends NotificationListenerService {
     static volatile MediaController selected;
     static volatile Nav nav;
     static final class Nav { String app, title, text, subText; byte[] icon; }
-    @Override public void onNotificationPosted(android.service.notification.StatusBarNotification n) { refreshNav(); }
-    @Override public void onNotificationRemoved(android.service.notification.StatusBarNotification n) { refreshNav(); }
+    private final java.util.Set<String> seen = java.util.Collections.synchronizedSet(new java.util.HashSet<String>());
+    @Override public void onNotificationPosted(android.service.notification.StatusBarNotification n) { refreshNav(); if (seen.add(n.getKey())) forwardNotice(n); }
+    @Override public void onNotificationRemoved(android.service.notification.StatusBarNotification n) { seen.remove(n.getKey()); refreshNav(); }
+    private void forwardNotice(android.service.notification.StatusBarNotification item) {
+        android.app.Notification n = item.getNotification(); String pkg = item.getPackageName();
+        if (!getSharedPreferences("config", MODE_PRIVATE).getBoolean("showNotices", true) || pkg.equals(getPackageName()) || android.app.Notification.CATEGORY_NAVIGATION.equals(n.category) || android.app.Notification.CATEGORY_TRANSPORT.equals(n.category) || (n.flags & (android.app.Notification.FLAG_ONGOING_EVENT | android.app.Notification.FLAG_FOREGROUND_SERVICE | android.app.Notification.FLAG_NO_CLEAR | android.app.Notification.FLAG_GROUP_SUMMARY)) != 0 || n.extras.containsKey(android.app.Notification.EXTRA_MEDIA_SESSION)) return;
+        String name = pkg; try { name = getPackageManager().getApplicationLabel(getPackageManager().getApplicationInfo(pkg, 0)).toString(); } catch (Exception ignored) {}
+        try { org.json.JSONObject j = new org.json.JSONObject().put("app", trim(pkg)).put("appName", trim(name)).put("title", trim(value(n.extras, android.app.Notification.EXTRA_TITLE))).put("text", trim(value(n.extras, android.app.Notification.EXTRA_TEXT))).put("at", item.getPostTime()).put("key", trim(item.getKey())); CarService.sendNotice(j); } catch (Exception ignored) {}
+    }
+    private static String trim(String s) { return s.substring(0, Math.min(200, s.length())); }
     private void refreshNav() {
         Nav found = null;
         try { android.service.notification.StatusBarNotification[] all = getActiveNotifications();

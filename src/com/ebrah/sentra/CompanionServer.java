@@ -34,6 +34,11 @@ public class CompanionServer extends Service {
         try { android.provider.Settings.Global.putString(getContentResolver(), android.provider.Settings.Global.HTTP_PROXY, host == null ? ":0" : host + ":" + port); if (host == null) android.provider.Settings.Global.putString(getContentResolver(), android.provider.Settings.Global.HTTP_PROXY, null); Log.i("SentraNet", host == null ? "Proxy quitado" : "Proxy puesto " + host + ":" + port); }
         catch (RuntimeException e) { Log.w("SentraNet", "No se pudo cambiar proxy; permiso: adb shell pm grant com.ebrah.sentra android.permission.WRITE_SECURE_SETTINGS"); }
     }
+    private static JSONObject pending, place;
+    private static final java.util.ArrayList<JSONObject> notices = new java.util.ArrayList<>();
+    static synchronized void destination(JSONObject j) { pending = j; }
+    static synchronized JSONObject takePlace() { JSONObject p = place; place = null; return p; }
+    static synchronized java.util.List<JSONObject> notices() { return new java.util.ArrayList<>(notices); }
     static final class Nav { final String title, text, subText, eta; final long at; Nav(JSONObject j) { title=j.optString("title"); text=j.optString("text"); subText=j.optString("subText"); eta=j.optString("eta"); at=SystemClock.elapsedRealtime(); } }
     private static volatile Nav navigation; private static volatile android.graphics.Bitmap navIcon;
     static Nav navigation() { Nav n = navigation; return n != null && SystemClock.elapsedRealtime() - n.at < 20000 ? n : null; }
@@ -104,12 +109,17 @@ public class CompanionServer extends Service {
             if (name.equals("x-artist")) artist = URLDecoder.decode(value, "UTF-8");
             if (name.equals("x-title")) title = URLDecoder.decode(value, "UTF-8");
         }
+        if (length < 0 && request.startsWith("GET ")) length = 0;
         if (length < 0 || length > 2 * 1024 * 1024) throw new Exception("tamaño inválido");
         byte[] body = new byte[length]; int off = 0, n;
         while (off < length && (n = in.read(body, off, length - off)) > 0) off += n;
         if (off != length) throw new Exception("cuerpo incompleto");
         String response;
-        if (request.startsWith("POST /now ")) {
+        if (request.startsWith("GET /pending ")) { synchronized (CompanionServer.class) { response = pending == null ? "{}" : pending.toString(); }
+        } else if (request.startsWith("POST /pending/ack ")) { JSONObject j = new JSONObject(new String(body, StandardCharsets.UTF_8)); synchronized (CompanionServer.class) { if (pending != null && pending.optString("id").equals(j.optString("id"))) pending = null; } response = "{}";
+        } else if (request.startsWith("POST /place ")) { JSONObject j = new JSONObject(new String(body, StandardCharsets.UTF_8)); synchronized (CompanionServer.class) { place = j; } response = "{}";
+        } else if (request.startsWith("POST /notify ")) { JSONObject j = new JSONObject(new String(body, StandardCharsets.UTF_8)); for (String key : new String[]{"app", "appName", "title", "text", "key"}) { String v = j.optString(key); j.put(key, v.substring(0, Math.min(200, v.length()))); } synchronized (CompanionServer.class) { notices.add(j); while (notices.size() > 20) notices.remove(0); } sendBroadcast(new Intent("com.ebrah.sentra.NOTICE").setPackage(getPackageName())); response = "{}";
+        } else if (request.startsWith("POST /now ")) {
             JSONObject json = new JSONObject(new String(body, StandardCharsets.UTF_8));
             artist = json.optString("artist", ""); title = json.optString("title", "");
             String key = ArtCache.key(artist, title);
