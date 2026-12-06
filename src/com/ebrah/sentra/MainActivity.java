@@ -1459,8 +1459,8 @@ public class MainActivity extends Activity {
             nav.setOnClickListener(v -> openNavigation());
             dock.addView(nav, tileLp());
         }
-        addTile(dock, Glyph.CARPLAY, "CarPlay", cmp("com.zjinnova.zlink",
-                "com.zjinnova.android.zlink.features.launcher.CarPlayActivity"));
+        // nobody at home uses an iPhone: CarPlay lives in Apps; its slot shows the trip log
+        addTile(dock, Glyph.FUEL, "Bitácora", cmp("com.ebrah.sentra.bitacora", "com.ebrah.sentra.bitacora.MainActivity"));
         addTile(dock, Glyph.PHONE, "Teléfono", BT_APP);
         View radio = tile(Glyph.RADIO, "Radio");
         radio.setOnClickListener(v -> showSheet("radio"));
