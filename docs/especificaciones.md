@@ -37,7 +37,7 @@ Diseñada para 1280 × 720; todas las medidas pasan por `px()`, que escala si la
 - **Regla de diseño:** el fondo nunca es negro puro y el texto tiene contraste alto, porque la pantalla debe leerse con sol directo.
 - **Ya no se usa Android Auto** (decidido el 05/12). La navegación corre **en el estéreo**.
 - **El internet es opcional, nunca obligatorio**: a veces el estéreo tiene internet por el hotspot del teléfono y a veces no (el teléfono se apaga o se queda en casa). Todo lo del launcher debe funcionar sin internet; lo que use internet es un extra.
-- El mapa y el botón **Waze** del dock llaman `openNavigation()`:
+- El mapa y el botón **Waze** del dock llaman `openNavigation()` (también se considera disponible el proxy fresco del teléfono):
   1. Con internet (red `VALIDATED`) → **Waze** (`com.waze`). Las apps se abren por paquete (`getLaunchIntentForPackage`), no por actividad; el launcher usa `targetSdkVersion` 29, así que la visibilidad de paquetes de Android 11 no aplica (igual se declaran en `<queries>`).
   2. Sin internet → app de mapas sin conexión si está instalada (`app.organicmaps`, luego `net.osmand`).
   3. Sin internet y sin esa app → Waze de todos modos, con aviso: **Waze no busca ni calcula rutas sin datos** (solo sigue una ruta ya calculada si se pierde la señal a medio camino).
@@ -218,6 +218,36 @@ El launcher inicia `CompanionServer` junto a `TripService`. Escucha HTTP en el p
 - El launcher usa posición y duración del teléfono durante menos de 15 segundos desde la recepción, solamente si la clave normalizada de artista y título coincide con la canción Bluetooth; al reproducir suma el tiempo transcurrido desde la recepción. Si no coincide o caduca, conserva el cálculo anterior. La portada llega al caché existente y actualiza la tarjeta.
 
 Compilación sin Gradle: `build.ps1 -App launcher|companion|bitacora [-Install]`; por defecto sigue compilando el launcher. Los tres APK usan la misma llave local. La app `bitacora` consulta el proveedor del launcher; sus funciones se describen en la sección Bitácora. Registro del teléfono y servidor: `adb logcat -s SentraCompanion`.
+
+
+### Internet compartido por proxy
+
+Companion activa por defecto «Compartir internet con el carro». En la interfaz muestra el tráfico de la sesión. En la red del carro escucha el puerto 8766 solo en su dirección IPv4 y acepta únicamente clientes de esa subred; limita a 64 conexiones. Admite HTTP con URL absoluta y CONNECT únicamente a los puertos 80 y 443. La resolución DNS y las conexiones salientes usan la red predeterminada del teléfono, no la red del carro. Al perder esa red o apagar el interruptor se cierran las conexiones. El proxy no autentica ni cifra por sí solo: los equipos de la subred pueden usarlo; protege el hotspot con WPA2.
+
+Cada cinco segundos Companion manda `POST /now` incluso sin música, con `proxyPort` 8766 cuando está disponible o 0 cuando no. El launcher obtiene la IP del origen de la conexión y usa el proxy durante 30 segundos desde el último `/now`. Al arrancar y al caducar lo limpia; portadas y mosaicos también lo usan directamente. Para habilitar el proxy global en el estéreo, después de instalar:
+
+```sh
+adb shell pm grant com.ebrah.sentra android.permission.WRITE_SECURE_SETTINGS
+adb logcat -s SentraNet
+```
+
+Sin ese permiso se registra el comando y el launcher sigue funcionando. El proxy global es una preferencia del sistema: algunas aplicaciones pueden ignorarla. Falta probar en el carro que Waze y las demás aplicaciones la respeten y que Android mantenga los datos móviles como red predeterminada.
+
+### Tráfico en el mapa
+
+El botón «Tráfico» recuerda su estado. La capa opcional consulta TomTom Traffic Flow `relative0` sobre los mosaicos Esri; cada mosaico de tráfico caduca a los tres minutos. Sin llave o sin respuesta no aparece la capa. La llave se guarda solamente en el almacenamiento privado externo de la aplicación del estéreo, no en el repositorio:
+
+```sh
+adb push tomtom.key /sdcard/Android/data/com.ebrah.sentra/files/tomtom.key
+```
+
+El archivo contiene únicamente la llave, en una línea. Si se cambia mientras el mapa está abierto, apagar y volver a prender «Tráfico». El servicio puede tener límites y condiciones propios. Falta verificar la cobertura, visualización y acceso a TomTom en el carro.
+
+### Navegación del teléfono
+
+El acceso a notificaciones permite leer título, texto y subtexto de Google Maps y Waze. Se selecciona una notificación de categoría navegación o persistente de esos paquetes; no se interpretan ni se separan sus textos. Cada cinco segundos y al cambiar se envía `POST /nav` con JSON `app`, `title`, `text`, `subText`, `active`; `eta` es opcional y solo se muestra si llega explícitamente. Al desaparecer se manda `active:false`. El icono grande, cuando existe, se escala a 128 px y se envía como PNG en `POST /navicon` al cambiar; un cuerpo vacío lo borra. La franja de la tarjeta desaparece 20 segundos después del último mensaje activo y al tocarla abre la navegación del estéreo.
+
+Las notificaciones y sus campos dependen de la versión y configuración de cada app; una notificación persistente de Maps o Waze podría no ser una ruta y la hora de llegada puede venir dentro de cualquiera de los textos. No se inventa una distancia ni una hora. Falta comprobar los formatos, iconos y eliminación de notificaciones con ambas apps en el teléfono. El protocolo local no está autenticado: cualquier cliente admitido por el servidor puede enviar navegación.
 
 
 ## Bitácora

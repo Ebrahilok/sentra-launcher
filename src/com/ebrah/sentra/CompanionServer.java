@@ -24,6 +24,20 @@ import java.util.Locale;
 public class CompanionServer extends Service {
     private static volatile Snapshot latest;
     private volatile ServerSocket server;
+    private static volatile String proxyHost; private static volatile int proxyPort; private static volatile long proxyAt;
+    private final android.os.Handler timer = new android.os.Handler();
+    private final Runnable expiry = new Runnable() { public void run() { if (proxyHost != null && SystemClock.elapsedRealtime() - proxyAt >= 30000) setProxy(null, 0); timer.postDelayed(this, 1000); } };
+    static java.net.Proxy proxy() { String h = proxyHost; int p = proxyPort; return h != null && p > 0 && SystemClock.elapsedRealtime() - proxyAt < 30000 ? new java.net.Proxy(java.net.Proxy.Type.HTTP, new java.net.InetSocketAddress(h, p)) : null; }
+    private synchronized void setProxy(String host, int port) {
+        boolean change = !java.util.Objects.equals(host, proxyHost) || port != proxyPort; proxyHost = host; proxyPort = port;
+        if (!change && host != null) return;
+        try { android.provider.Settings.Global.putString(getContentResolver(), android.provider.Settings.Global.HTTP_PROXY, host == null ? ":0" : host + ":" + port); if (host == null) android.provider.Settings.Global.putString(getContentResolver(), android.provider.Settings.Global.HTTP_PROXY, null); Log.i("SentraNet", host == null ? "Proxy quitado" : "Proxy puesto " + host + ":" + port); }
+        catch (RuntimeException e) { Log.w("SentraNet", "No se pudo cambiar proxy; permiso: adb shell pm grant com.ebrah.sentra android.permission.WRITE_SECURE_SETTINGS"); }
+    }
+    static final class Nav { final String title, text, subText, eta; final long at; Nav(JSONObject j) { title=j.optString("title"); text=j.optString("text"); subText=j.optString("subText"); eta=j.optString("eta"); at=SystemClock.elapsedRealtime(); } }
+    private static volatile Nav navigation; private static volatile android.graphics.Bitmap navIcon;
+    static Nav navigation() { Nav n = navigation; return n != null && SystemClock.elapsedRealtime() - n.at < 20000 ? n : null; }
+    static android.graphics.Bitmap navIcon() { return navIcon; }
     static final class Snapshot {
         final String key, artist, title, album; final long duration, position, arrived; final boolean playing;
         Snapshot(String k, String a, String t, String al, long d, long p, boolean play) {
@@ -40,7 +54,7 @@ public class CompanionServer extends Service {
         catch (RuntimeException e) { Log.w("SentraCompanion", "No se inició el servidor", e); }
     }
     @Override public void onCreate() {
-        super.onCreate();
+        super.onCreate(); proxyHost = null; proxyPort = 0; setProxy(null, 0); timer.post(expiry);
         getSystemService(NotificationManager.class).createNotificationChannel(
                 new NotificationChannel("companion_server", "Teléfono", NotificationManager.IMPORTANCE_MIN));
         startForeground(23, new Notification.Builder(this, "companion_server")
@@ -50,7 +64,7 @@ public class CompanionServer extends Service {
     @Override public int onStartCommand(Intent i, int flags, int id) { return START_STICKY; }
     @Override public IBinder onBind(Intent i) { return null; }
     @Override public void onDestroy() {
-        try { if (server != null) server.close(); } catch (Exception ignored) { }
+        timer.removeCallbacksAndMessages(null); setProxy(null, 0); try { if (server != null) server.close(); } catch (Exception ignored) { }
         super.onDestroy();
     }
     private void serve() {
@@ -99,9 +113,16 @@ public class CompanionServer extends Service {
             JSONObject json = new JSONObject(new String(body, StandardCharsets.UTF_8));
             artist = json.optString("artist", ""); title = json.optString("title", "");
             String key = ArtCache.key(artist, title);
-            if (key.isEmpty()) throw new Exception("título vacío");
-            latest = new Snapshot(key, artist, title, json.optString("album", ""), Math.max(0, json.optLong("durationMs")), Math.max(0, json.optLong("positionMs")), json.optBoolean("playing"));
-            response = new JSONObject().put("needArt", ArtCache.get(this, artist, title) == null).toString();
+            int port = json.optInt("proxyPort", 0); if (port != 8766) port = 0; proxyAt = SystemClock.elapsedRealtime(); setProxy(port > 0 ? socket.getInetAddress().getHostAddress() : null, port);
+            if (!key.isEmpty()) latest = new Snapshot(key, artist, title, json.optString("album", ""), Math.max(0, json.optLong("durationMs")), Math.max(0, json.optLong("positionMs")), json.optBoolean("playing"));
+            response = new JSONObject().put("needArt", !key.isEmpty() && ArtCache.get(this, artist, title) == null).toString();
+        } else if (request.startsWith("POST /nav ")) {
+            JSONObject json = new JSONObject(new String(body, StandardCharsets.UTF_8)); navigation = json.optBoolean("active") ? new Nav(json) : null; if (navigation == null) navIcon = null; response = "{}";
+        } else if (request.startsWith("POST /navicon ")) {
+            if (length > 128 * 1024) throw new Exception("icono grande");
+            android.graphics.BitmapFactory.Options opt = new android.graphics.BitmapFactory.Options(); opt.inJustDecodeBounds = true; android.graphics.BitmapFactory.decodeByteArray(body, 0, length, opt);
+            if (length > 0 && (opt.outWidth < 1 || opt.outHeight < 1 || opt.outWidth > 128 || opt.outHeight > 128)) throw new Exception("icono inválido");
+            navIcon = length == 0 ? null : android.graphics.BitmapFactory.decodeByteArray(body, 0, length); response = "{}";
         } else if (request.startsWith("POST /art ")) {
             ArtCache.put(this, artist, title, body);
             sendBroadcast(new Intent("com.ebrah.sentra.COMPANION_ART").setPackage(getPackageName()));

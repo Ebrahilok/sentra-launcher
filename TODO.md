@@ -1,6 +1,7 @@
 # TODO
 
 ## Pendiente
+- [ ] Revisar, compilar y probar proxy del teléfono, permiso WRITE_SECURE_SETTINGS, caducidad, tráfico TomTom y notificaciones de navegación de Maps y Waze en el carro.
 - [ ] Compilar e instalar launcher y Companion; probar acceso a notificaciones, aprobación Wi-Fi, datos móviles de Spotify, conexión y desconexión Bluetooth, posición, pausa y portada en el carro.
 - [ ] **Teléfono:** apagar el inicio automático de Android Auto (Ajustes → Dispositivos conectados → Preferencias de conexión → Android Auto).
 - [ ] **Estéreo:** instalar Organic Maps y descargar el mapa de Sinaloa (necesita internet una sola vez).

@@ -31,6 +31,7 @@ public class MainActivity extends Activity {
         SharedPreferences p = getSharedPreferences("config", MODE_PRIVATE);
         password = new EditText(this); password.setHint("Contraseña de SentraCarro"); password.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD); password.setText(p.getString("password", "")); box.addView(password);
         bluetooth = new EditText(this); bluetooth.setHint("Nombre Bluetooth del carro"); bluetooth.setSingleLine(); bluetooth.setText(p.getString("bluetooth", "BLINK")); box.addView(bluetooth);
+        android.widget.Switch share = new android.widget.Switch(this); share.setText("Compartir internet con el carro"); share.setChecked(p.getBoolean("shareInternet", true)); box.addView(share); share.setOnCheckedChangeListener((v, checked) -> { p.edit().putBoolean("shareInternet", checked).apply(); CarService.proxyChanged(); });
         Button save = new Button(this); save.setText("Guardar configuración"); box.addView(save); save.setOnClickListener(v -> save());
         Button access = new Button(this); access.setText("Dar acceso a notificaciones"); box.addView(access); access.setOnClickListener(v -> { save(); startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)); });
         Button connect = new Button(this); connect.setText("Conectar ahora"); box.addView(connect); connect.setOnClickListener(v -> { save(); if (requestPermissionsIfNeeded()) CarService.start(this, CarService.CONNECT); else connectAfterPermissions = true; });
@@ -60,7 +61,7 @@ public class MainActivity extends Activity {
     }
     private void showStatus() {
         SharedPreferences p = getSharedPreferences("status", MODE_PRIVATE);
-        status.setText("Bluetooth del carro: " + p.getString("bt", "sin detectar") + "\nRed del carro: " + p.getString("network", "desconectada") + "\nÚltima canción enviada: " + p.getString("song", "ninguna"));
+        status.setText("Bluetooth del carro: " + p.getString("bt", "sin detectar") + "\nRed del carro: " + p.getString("network", "desconectada") + "\nÚltima canción enviada: " + p.getString("song", "ninguna") + "\nInternet compartido: " + CarService.traffic());
     }
     @Override protected void onResume() { super.onResume(); handler.post(refresh); }
     @Override protected void onPause() { handler.removeCallbacks(refresh); super.onPause(); }

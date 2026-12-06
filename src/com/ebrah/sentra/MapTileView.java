@@ -34,6 +34,12 @@ public class MapTileView extends View {
     private float bearing = 0f;
     private boolean fix = false, hasBearing = false;
     private int zoom = 15;
+    private boolean traffic;
+    private final java.util.Map<String, Long> attempts = new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.Map<String, Long> trafficTimes = new java.util.concurrent.ConcurrentHashMap<>();
+    private String trafficKey = "";
+    public void setTraffic(boolean enabled) { traffic = enabled; if (enabled) { trafficKey = ""; try { File f = new File(getContext().getExternalFilesDir(null), "tomtom.key"); if (f.isFile() && f.length() < 4096) { byte[] data = new byte[(int) f.length()]; try (java.io.FileInputStream in = new java.io.FileInputStream(f)) { int n = in.read(data); trafficKey = n > 0 ? new String(data, 0, n, java.nio.charset.StandardCharsets.UTF_8).trim() : ""; } } } catch (Exception ignored) {} } invalidate(); }
+
 
     private final LruCache<String, Bitmap> mem = new LruCache<>(48);
     private final Set<String> pending = Collections.synchronizedSet(new HashSet<String>());
@@ -98,6 +104,7 @@ public class MapTileView extends View {
                     Bitmap b = tile(layer, zoom, wx, ty);
                     if (b != null) c.drawBitmap(b, null, new android.graphics.RectF(dx, dy, dx + TILE, dy + TILE), paint);
                 }
+                if (traffic && !trafficKey.isEmpty()) { Bitmap b = tile("traffic", zoom, wx, ty); if (b != null) c.drawBitmap(b, null, new android.graphics.RectF(dx, dy, dx + TILE, dy + TILE), paint); }
             }
         }
 
@@ -126,24 +133,28 @@ public class MapTileView extends View {
         paint.setTextSize(10f);
         paint.setColor(t.day ? 0x99000000 : 0x99FFFFFF);
         paint.setTextAlign(Paint.Align.RIGHT);
-        c.drawText("© Esri · HERE · OpenStreetMap", w - 8, h - 6, paint);
+        c.drawText(traffic && !trafficKey.isEmpty() ? "© Esri · HERE · OpenStreetMap · TomTom" : "© Esri · HERE · OpenStreetMap", w - 8, h - 6, paint);
 
         if (moving) postInvalidateOnAnimation(); else postInvalidateDelayed(80);
     }
 
     private Bitmap tile(String style, int z, int x, int y) {
         final String key = style + "/" + z + "/" + x + "/" + y;
+        boolean flow = "traffic".equals(style);
         Bitmap b = mem.get(key);
+        if (flow && b != null && System.currentTimeMillis() - (trafficTimes.containsKey(key) ? trafficTimes.get(key) : 0) >= 180000) { mem.remove(key); b = null; }
         if (b != null) return b;
+        if (flow && attempts.containsKey(key) && System.currentTimeMillis() - attempts.get(key) < 15000) return null;
         if (pending.add(key)) {
+            if (flow) attempts.put(key, System.currentTimeMillis());
             pool.execute(() -> {
                 try {
                     File f = new File(cacheDir, key.replace('/', '_') + ".img");
-                    Bitmap bm = f.exists() ? BitmapFactory.decodeFile(f.getAbsolutePath()) : null;
+                    Bitmap bm = f.exists() && (!flow || System.currentTimeMillis() - f.lastModified() < 180000) ? BitmapFactory.decodeFile(f.getAbsolutePath()) : null;
                     if (bm == null) {
-                        URL u = new URL("https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/"
-                                + style + "/MapServer/tile/" + z + "/" + y + "/" + x);
-                        HttpURLConnection con = (HttpURLConnection) u.openConnection();
+                        URL u = new URL(flow ? "https://api.tomtom.com/traffic/map/4/tile/flow/relative0/" + z + "/" + x + "/" + y + ".png?key=" + java.net.URLEncoder.encode(trafficKey, "UTF-8") : "https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/" + style + "/MapServer/tile/" + z + "/" + y + "/" + x);
+                        java.net.Proxy proxy = CompanionServer.proxy();
+                        HttpURLConnection con = (HttpURLConnection) (proxy == null ? u.openConnection() : u.openConnection(proxy));
                         con.setRequestProperty("User-Agent", "SentraLauncher/1.0");
                         con.setConnectTimeout(8000);
                         con.setReadTimeout(10000);
@@ -164,7 +175,7 @@ public class MapTileView extends View {
                         }
                         con.disconnect();
                     }
-                    if (bm != null) { mem.put(key, bm); postInvalidate(); }
+                    if (bm != null) { if (flow) trafficTimes.put(key, f.lastModified()); mem.put(key, bm); postInvalidate(); }
                 } catch (Exception ignored) {
                 } finally {
                     pending.remove(key);
@@ -172,7 +183,7 @@ public class MapTileView extends View {
             });
         }
         // fallback: scale up the parent tile while loading
-        if (z > 1) {
+        if (!flow && z > 1) {
             Bitmap parent = mem.get(style + "/" + (z - 1) + "/" + (x / 2) + "/" + (y / 2));
             if (parent != null) {
                 int hx = (x % 2) * 128, hy = (y % 2) * 128;

@@ -43,8 +43,12 @@ public class CarService extends Service {
     private ConnectivityManager cm; private ConnectivityManager.NetworkCallback callback;
     private volatile Network network; private volatile String gateway = "192.168.43.1";
     private final java.util.concurrent.atomic.AtomicInteger sendSeq = new java.util.concurrent.atomic.AtomicInteger();
+    private volatile PhoneProxy proxy; private long previousBytes; private LinkProperties links;
+    static void proxyChanged() { CarService s = instance; if (s != null) s.handler.post(() -> { s.updateProxy(); s.send(); }); }
+    static String traffic() { CarService s = instance; long n = s == null ? 0 : s.previousBytes + (s.proxy == null ? 0 : s.proxy.bytes.get()); return n < 1048576 ? (n / 1024) + " KB" : String.format(java.util.Locale.ROOT, "%.1f MB", n / 1048576.0); }
+    private void updateProxy() { if (proxy != null) { proxy.close(); previousBytes += proxy.bytes.get(); proxy = null; } if (network == null || links == null || !getSharedPreferences("config", MODE_PRIVATE).getBoolean("shareInternet", true)) return; for (android.net.LinkAddress a : links.getLinkAddresses()) if (a.getAddress() instanceof Inet4Address && !a.getAddress().isLoopbackAddress()) { try { proxy = new PhoneProxy(cm, network, a); } catch (Exception e) { Log.w("SentraCompanion", "No se pudo iniciar proxy", e); } break; } }
     private volatile String lastKey = "";
-    private final Runnable tick = new Runnable() { public void run() { MediaController c = MusicListener.selected; PlaybackState p = c == null ? null : c.getPlaybackState(); if (p != null && p.getState() == PlaybackState.STATE_PLAYING) send(); handler.postDelayed(this, 5000); } };
+    private final Runnable tick = new Runnable() { public void run() { MediaController c = MusicListener.selected; PlaybackState p = c == null ? null : c.getPlaybackState(); send(); sendNav(); handler.postDelayed(this, 5000); } };
     static void start(Context c, String action) {
         try { c.startForegroundService(new Intent(c, CarService.class).setAction(action)); }
         catch (RuntimeException e) { Log.w("SentraCompanion", "No se pudo iniciar la conexión", e); }
@@ -73,31 +77,31 @@ public class CarService extends Service {
             NetworkRequest request = new NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
                     .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).setNetworkSpecifier(spec).build();
             callback = new ConnectivityManager.NetworkCallback() {
-                @Override public void onAvailable(Network n) { handler.post(() -> { if (callback != this) return; network = n; status("network", "conectada"); foreground("Conectado al carro"); send(); }); }
+                @Override public void onAvailable(Network n) { handler.post(() -> { if (callback != this) return; network = n; lastIcon = null; iconSent = false; links = cm.getLinkProperties(n); updateProxy(); status("network", "conectada"); foreground("Conectado al carro"); send(); }); }
                 @Override public void onLinkPropertiesChanged(Network n, LinkProperties lp) {
                     String found = "192.168.43.1";
                     for (RouteInfo route : lp.getRoutes()) if (route.isDefaultRoute() && route.getGateway() instanceof Inet4Address) { found = route.getGateway().getHostAddress(); break; }
-                    final String address = found; handler.post(() -> { if (callback == this) { gateway = address; if (network != null) send(); } });
+                    final String address = found; handler.post(() -> { if (callback == this) { gateway = address; links = lp; if (network != null) { updateProxy(); send(); sendNav(); } } });
                 }
-                @Override public void onLost(Network n) { handler.post(() -> { if (callback == this) { network = null; status("network", "desconectada"); foreground("Buscando al carro"); } }); }
+                @Override public void onLost(Network n) { handler.post(() -> { if (callback == this) { network = null; links = null; updateProxy(); status("network", "desconectada"); foreground("Buscando al carro"); } }); }
                 @Override public void onUnavailable() { handler.post(() -> { if (callback == this) { disconnect(); status("network", "no disponible o autorización rechazada"); stopSelf(); } }); }
             };
             status("network", "solicitando conexión"); cm.requestNetwork(request, callback);
         } catch (RuntimeException e) { Log.w("SentraCompanion", "No se pudo solicitar Wi-Fi", e); disconnect(); status("network", "revisa Wi-Fi, ubicación y contraseña"); stopSelf(); }
     }
     private void disconnect() {
-        network = null; ConnectivityManager.NetworkCallback old = callback; callback = null;
+        network = null; links = null; updateProxy(); ConnectivityManager.NetworkCallback old = callback; callback = null;
         if (old != null) try { cm.unregisterNetworkCallback(old); } catch (RuntimeException ignored) { }
         status("network", "desconectada");
     }
     private void status(String key, String value) { getSharedPreferences("status", MODE_PRIVATE).edit().putString(key, value).apply(); }
     private void send() {
         final Network n = network; final String host = gateway; final MediaController c = MusicListener.selected;
-        if (n == null || c == null) return;
-        final MediaMetadata m = c.getMetadata(); final PlaybackState state = c.getPlaybackState();
-        if (m == null || state == null) return;
+        if (n == null) return;
+        final MediaMetadata m = c == null ? null : c.getMetadata(); final PlaybackState state = c == null ? null : c.getPlaybackState();
+        if (m == null || state == null) { sendHeartbeat(n, host); return; }
         final String title = str(m, MediaMetadata.METADATA_KEY_TITLE), artist = str(m, MediaMetadata.METADATA_KEY_ARTIST), album = str(m, MediaMetadata.METADATA_KEY_ALBUM);
-        if (title.isEmpty()) return;
+        if (title.isEmpty()) { sendHeartbeat(n, host); return; }
         final boolean playing = state.getState() == PlaybackState.STATE_PLAYING;
         long pos = Math.max(0, state.getPosition());
         if (playing && state.getLastPositionUpdateTime() > 0) pos += (long) ((SystemClock.elapsedRealtime() - state.getLastPositionUpdateTime()) * state.getPlaybackSpeed());
@@ -108,7 +112,7 @@ public class CarService extends Service {
             if (network != n || seq != sendSeq.get()) return;
             try {
                 JSONObject json = new JSONObject().put("title", title).put("artist", artist).put("album", album).put("durationMs", duration)
-                        .put("positionMs", position).put("playing", playing).put("app", c.getPackageName()).put("sentAt", System.currentTimeMillis());
+                        .put("positionMs", position).put("playing", playing).put("app", c.getPackageName()).put("sentAt", System.currentTimeMillis()).put("proxyPort", proxy == null ? 0 : 8766);
                 String key = artist + "|" + title;
                 boolean newSong = !key.equals(lastKey);
                 // new song: push the cover right away instead of waiting for the stereo to ask
@@ -122,6 +126,14 @@ public class CarService extends Service {
             } catch (Exception e) { Log.w("SentraCompanion", "No se pudo enviar al carro", e); }
         });
     }
+    private void sendHeartbeat(Network n, String host) { worker.execute(() -> { if (network != n) return; try { JSONObject j = new JSONObject().put("proxyPort", proxy == null ? 0 : 8766); post(n, host, "/now", j.toString().getBytes(StandardCharsets.UTF_8), "application/json", null, null); } catch (Exception ignored) {} }); }
+    static void navChanged() { CarService s = instance; if (s != null) s.handler.post(s::sendNav); }
+    private byte[] lastIcon; private boolean iconSent;
+    private void sendNav() { final Network n = network; final String host = gateway; final MusicListener.Nav nav = MusicListener.nav; if (n == null) return; worker.execute(() -> { if (network != n) return; try {
+        JSONObject j = new JSONObject().put("active", nav != null); if (nav != null) { j.put("app", nav.app).put("title", nav.title).put("text", nav.text).put("subText", nav.subText); }
+        post(n, host, "/nav", j.toString().getBytes(StandardCharsets.UTF_8), "application/json", null, null);
+        byte[] icon = nav == null ? null : nav.icon; if (!iconSent || !java.util.Arrays.equals(icon, lastIcon)) { post(n, host, "/navicon", icon == null ? new byte[0] : icon, "image/png", null, null); lastIcon = icon; iconSent = true; }
+    } catch (Exception e) { Log.d("SentraCompanion", "No se pudo enviar navegación"); } }); }
     private static String str(MediaMetadata m, String key) { String v = m.getString(key); return v == null ? "" : v; }
     private byte[] artwork(MediaMetadata m, Network network) {
         Bitmap bitmap = m.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);

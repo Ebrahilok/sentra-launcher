@@ -111,6 +111,7 @@ final class ArtCache {
     }
 
     static boolean online(Context c) {
+        if (CompanionServer.proxy() != null) return true;
         ConnectivityManager cm = c.getSystemService(ConnectivityManager.class);
         if (cm == null) return false;
         NetworkCapabilities nc = cm.getNetworkCapabilities(cm.getActiveNetwork());
@@ -192,7 +193,8 @@ final class ArtCache {
     private static byte[] download(String address, long request) throws IOException {
         URL url = new URL(address);
         if (!"https".equals(url.getProtocol()) || !current(request)) throw new IOException();
-        HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+        java.net.Proxy proxy = CompanionServer.proxy();
+        HttpURLConnection conn = (HttpURLConnection) (proxy == null ? url.openConnection() : url.openConnection(proxy));
         conn.setConnectTimeout(5000);
         conn.setReadTimeout(5000);
         try {
