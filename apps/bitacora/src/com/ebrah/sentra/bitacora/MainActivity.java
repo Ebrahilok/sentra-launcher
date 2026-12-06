@@ -40,7 +40,7 @@ public class MainActivity extends Activity {
         ScrollView scroll=new ScrollView(this); root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1)); body=new LinearLayout(this); body.setOrientation(1); scroll.addView(body);
     }
     private void card(String label, Runnable click) { TextView t=text(label,20); t.setBackgroundColor(Color.rgb(255,252,246)); LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2); lp.setMargins(0,5,0,5); body.addView(t,lp); if(click!=null)t.setOnClickListener(v->click.run()); }
-    private String date(String t) { try { return new SimpleDateFormat("dd/MM/yyyy HH:mm",Locale.getDefault()).format(new Date(Long.parseLong(t))); } catch(Exception e){return "—";} }
+    private String date(String t) { try { return new SimpleDateFormat("dd/MM/yyyy h:mm a",Locale.getDefault()).format(new Date(Long.parseLong(t))); } catch(Exception e){return "—";} }
     private String fmt(double d) { return String.format(Locale.getDefault(),"%.1f",d); }
     private String duration(Row r) { return fmt(Math.max(0,r.n("end")-r.n("start"))/3600000.0)+" h"; }
     private void error(Exception e) { card("No se pudieron leer los datos. Verifica que el launcher esté instalado y firmado con la misma llave.\n"+e.getMessage(),null); }

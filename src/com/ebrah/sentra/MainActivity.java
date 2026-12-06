@@ -1071,19 +1071,29 @@ public class MainActivity extends Activity {
     private static final String[] M_LABELS = { "RPM", "Temperatura del motor", "Batería", "Rendimiento ahora",
             "Consumo", "Carga del motor", "Acelerador", "Gasolina" };
 
+    /** Scroll area that shows there is more below: always-visible bar, faded bottom edge, room at the end. */
+    private ScrollView sheetScroll(LinearLayout col) {
+        ScrollView sv = new ScrollView(this);
+        sv.setVerticalScrollBarEnabled(true);
+        sv.setScrollbarFadingEnabled(false);
+        sv.setVerticalFadingEdgeEnabled(true);
+        sv.setFadingEdgeLength(px(48));
+        col.setPadding(col.getPaddingLeft(), col.getPaddingTop(), px(10), px(28));
+        sv.addView(col);
+        return sv;
+    }
+
     private View motorSheet() {
         Theme t = Theme.T;
         LinearLayout frame = sheetFrame(Glyph.ENGINE, "Motor", "");
-        ScrollView scroll = new ScrollView(this);
-        frame.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
-        scroll.addView(col);
+        frame.addView(sheetScroll(col), new LinearLayout.LayoutParams(-1, 0, 1f));
         mVal = new TextView[M_LABELS.length];
         mUnit = new TextView[M_LABELS.length];
         for (int row = 0; row < 2; row++) {
             LinearLayout r = new LinearLayout(this);
-            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, px(118));
+            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, px(100));
             rlp.topMargin = px(14);
             for (int c = 0; c < 4; c++) {
                 int i = row * 4 + c;
@@ -1127,12 +1137,9 @@ public class MainActivity extends Activity {
             ObdService.rescan(this);
             Toast.makeText(this, "Buscando el lector OBD…", Toast.LENGTH_SHORT).show();
         }), new LinearLayout.LayoutParams(-2, px(52)));
+        actions.addView(new View(this), new LinearLayout.LayoutParams(px(16), 1));
+        actions.addView(pill("Escanear todo", v -> { showSheet("diagnostico"); startDiagnostic(false, -2); }), new LinearLayout.LayoutParams(-2, px(52)));
         col.addView(actions);
-        LinearLayout scanActions = new LinearLayout(this);
-        scanActions.setGravity(Gravity.CENTER);
-        scanActions.setPadding(0, px(12), 0, 0);
-        scanActions.addView(pill("Escanear todo", v -> { showSheet("diagnostico"); startDiagnostic(false, -2); }), new LinearLayout.LayoutParams(-2, px(52)));
-        col.addView(scanActions);
         addServiceSection(col);
         return frame;
     }
@@ -1143,11 +1150,9 @@ public class MainActivity extends Activity {
 
     private View diagnosticSheet() {
         LinearLayout frame = sheetFrame(Glyph.ENGINE, "Diagnóstico", "");
-        ScrollView scroll = new ScrollView(this);
-        frame.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
         diagnosticContent = new LinearLayout(this);
         diagnosticContent.setOrientation(LinearLayout.VERTICAL);
-        scroll.addView(diagnosticContent);
+        frame.addView(sheetScroll(diagnosticContent), new LinearLayout.LayoutParams(-1, 0, 1f));
         renderDiagnostic(CarScan.load(this));
         return frame;
     }
@@ -1714,7 +1719,12 @@ public class MainActivity extends Activity {
 
     private void updateClock() {
         Date now = new Date();
-        clock.setText(new SimpleDateFormat("HH:mm", es).format(now));
+        // 12-hour clock as used in Mexico: "5:16" with a small "p. m."
+        java.util.Calendar cal = java.util.Calendar.getInstance(); cal.setTime(now);
+        String hm = new SimpleDateFormat("h:mm", es).format(now), ampm = cal.get(java.util.Calendar.AM_PM) == java.util.Calendar.AM ? " a. m." : " p. m.";
+        android.text.SpannableString cs = new android.text.SpannableString(hm + ampm);
+        cs.setSpan(new android.text.style.RelativeSizeSpan(0.36f), hm.length(), cs.length(), 0);
+        clock.setText(cs);
         day.setText(cap(new SimpleDateFormat("EEEE", es).format(now)));
         date.setText(new SimpleDateFormat("d 'de' MMMM yyyy", es).format(now));
     }
