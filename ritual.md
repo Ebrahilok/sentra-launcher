@@ -148,3 +148,10 @@ Si se puede manejar sin mirar la pantalla más de un segundo, está bien hecho.
 - Escáner: con el carro apagado solo contestan 0x743/0x745/0x74D (sin códigos). La lista de módulos ahora solo
   crece y siempre incluye 7E0/7E1/7E2/740. Falta escanear con la llave en ON.
 - El SoC del estéreo es Snapdragon 460 (SM4250), no 665. Root/ROM: no recomendado.
+- 17:05: hotspot del estéreo pasado a **2.4 GHz** (en 5 GHz el teléfono no lo veía desde la casa) y contraseña
+  simplificada a pedido del dueño (sigue fuera del repo; está en hotspot.txt). La IP del estéreo cambia al
+  reiniciar el hotspot (hoy 192.168.146.49): la app usa la puerta de enlace, no una IP fija.
+- Primera prueba real: el teléfono se conectó a SentraCarro **sin perder datos móviles** (red por defecto = MOBILE)
+  y llegó una canción (Ghosts Between Us). Con señal débil (−67/−80 dBm) muchas peticiones fallan por timeout: el
+  estéreo no resolvía el ARP del teléfono. Repetir la prueba dentro del carro.
+- Ojo: Android Auto del teléfono volvió a abrir SPP hacia el estéreo (uid gearhead). Si el OBD vuelve a fallar, es esto.
