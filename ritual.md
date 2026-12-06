@@ -160,3 +160,22 @@ Si se puede manejar sin mirar la pantalla más de un segundo, está bien hecho.
   ABS C1103/C1104 (sensores de rueda, ya conocidos), CVT con muchos registros. La app no parseaba bien las respuestas
   multi-cuadro → encargo `escaner-multicuadro.md`. Dock: CarPlay fuera (sigue en Apps), entra Bitácora. Hora 12 h.
 - Encargo en curso a Codex: `internet-y-navegacion.md` (proxy por el teléfono, tráfico TomTom, tarjeta de navegación).
+
+### Pendiente al retomar (2026-12-05 17:52, carro apagado, laptop sin batería)
+- **Laptop**: el USB-C del estéreo NO la carga. Cargarla aparte antes de la próxima sesión en el carro.
+- Instalado en estéreo: launcher con escáner multi-cuadro, proxy/tráfico/navegación, hora 12 h, dock con Bitácora,
+  `WRITE_SECURE_SETTINGS` concedido. En el POCO: Companion 1.2 (interruptor "Compartir internet con el carro").
+  Release `v2026.12.05` actualizado.
+- **Probar con el carro encendido**:
+  1. Companion conecta a SentraCarro y "Internet compartido" sube de 0 KB; `logcat -s SentraNet` en el estéreo
+     muestra proxy puesto. Abrir Waze en el estéreo: ¿usa el proxy global? (duda principal).
+  2. Ruta en Maps/Waze del teléfono → franja de navegación en la tarjeta del mapa.
+  3. Portada: ¿sale junto con la canción ahora?
+  4. Diagnóstico → Escanear: ABS debe mostrar C1103/C1104; CVT solo fallas reales; Motor P0101 pendiente.
+  5. Primer viaje con Bitácora (conductor = POCO F7) y exportar CSV.
+- Tráfico TomTom: falta la llave (dueño se registra en developer.tomtom.com) → `adb push tomtom.key` a
+  `/sdcard/Android/data/com.ebrah.sentra/files/tomtom.key`.
+- Android Auto en el POCO: sin permiso BLUETOOTH_CONNECT + detenido (no se puede desactivar). Si el OBD se cae con
+  `SPP_CONNECT comport(android)`, revisar que no haya recuperado el permiso. Si el OBD se traba: reiniciar el estéreo.
+- P0101 (MAF) pendiente: limpiar sensor MAF / revisar admisión. ABS C1103/C1104: taller.
+- Sesiones largas: delegar a Codex (dueño cuida créditos de Claude).
